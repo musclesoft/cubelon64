@@ -19,7 +19,7 @@
 .include "include/layout.inc"
 .include "include/tile.inc"
 
-DD_PREPARE_T = 20                ; The state of the cycle 14 in which the first charset is made, once the march has shown its last pictures
+DD_PREPARE_T = 20               ; The state of the cycle 14 in which the first charset is made, once the march has shown its last pictures
 DD_ROWS_T = 23                   ; and from which the rows of the screen's codes are written, once the job has copied the chars
 DD_BASE_T = 36                   ; The picture the kind with the delay d shows in the state t is t - 36 + d (0 is the held flower)
 DD_BLOCKS = $6640                ; The sprite blocks: the pictures, then their mirror images, in two runs: 7 blocks here, where the first
@@ -101,7 +101,7 @@ DD_COPY: .res 1                  ; Nonzero while the chars of a frame wait to be
     rts
 .endproc
 
-; The first charset with the held picture in all kinds, and the pointers of its sprite blocks
+; The first charset with the held picture in all kinds; the sprite pointers stay the marching flower's until the first frame of the dissolve
 .proc flower_dissolve_prepare
     ldx #3
     lda #0
@@ -114,7 +114,7 @@ DD_COPY: .res 1                  ; Nonzero while the chars of a frame wait to be
     sta DD_COPY_HI
     lda #2
     sta DD_COPY
-    jmp flower_dissolve_pointers
+    rts
 .endproc
 
 .segment "FLOWER52"
