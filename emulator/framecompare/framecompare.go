@@ -21,6 +21,7 @@ const (
 	MaxFlowerMarchBlockMismatches  = 18.0
 	MaxFlowerMarchDrift            = 1
 	MaxInterpolationMismatches     = 80
+	MinHoldFrames                  = 5
 	MaxCubeInterpolationMismatches = 8
 	CubeScenesFirstFrame           = 2700
 	CubeScenesEndFrame             = 3199
@@ -91,7 +92,11 @@ func (validator *Validator) Check(frame int, c64 *image.RGBA) {
 		validator.checkHold(frame, c64)
 		return
 	}
-	if worst, limit := worstBlockMismatches(zx, c64, BlockDriftLimit(frame)), BlockMismatchLimit(frame); worst > limit {
+	drift, limit := BlockDriftLimit(frame), BlockMismatchLimit(frame)
+	if validator.holdsAfter(frame) {
+		drift, limit = 0, MaxBlockMismatches
+	}
+	if worst := worstBlockMismatches(zx, c64, drift); worst > limit {
 		fmt.Printf("Frame %d has %.1f mismatches in one block of %dx%d pixels (at most %.0f)\n", frame, worst, TileSize, TileSize, limit)
 		validator.failed = true
 		return
@@ -221,6 +226,16 @@ func (validator *Validator) nearReference(frame int) bool {
 	}
 	next := sort.SearchInts(validator.zxFrames, frame)
 	return next < len(validator.zxFrames) && validator.zxFrames[next]-frame <= 1
+}
+
+// A picture that the ZX holds for a while is a resting pose, not a step of a march, so it gets no drift and the
+// strict limit even inside a flower march
+func (validator *Validator) holdsAfter(frame int) bool {
+	if validator.zxFrames == nil {
+		validator.zxFrames = validator.listZXFrames()
+	}
+	next := sort.SearchInts(validator.zxFrames, frame+1)
+	return next < len(validator.zxFrames) && validator.zxFrames[next]-frame >= MinHoldFrames
 }
 
 func (validator *Validator) hasZXFrame(frame int) bool {
