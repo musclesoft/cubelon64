@@ -58,6 +58,13 @@ type AssertFlagStmt struct {
 
 func (*AssertFlagStmt) statement() {}
 
+type AssertRegisterStmt struct {
+	Register string // one of A X Y
+	Operand  string // the immediate operand: #value, #<value or #>value
+}
+
+func (*AssertRegisterStmt) statement() {}
+
 type AddressingMode int
 
 const (
@@ -131,6 +138,8 @@ func (p *Parser) NextStatement() (Statement, error) {
 			stmt, err = p.parseAssertMacro(false)
 		} else if p.current.Value == "assert_flag" {
 			stmt, err = p.parseAssertFlag()
+		} else if p.current.Value == "assert_reg" {
+			stmt, err = p.parseAssertRegister()
 		} else if p.peek != nil && p.peek.Type == COLON {
 			stmt, err = p.parseLabel()
 		} else if p.peek != nil && p.peek.Type == EQUALS {
@@ -395,6 +404,42 @@ func (p *Parser) parseAssertFlag() (*AssertFlagStmt, error) {
 		return nil, fmt.Errorf("assert_flag takes a flag name and a value only")
 	}
 	return &AssertFlagStmt{Flag: flag, Value: value}, nil
+}
+
+// parseAssertRegister parses `assert_reg REGISTER, #VALUE`: the next instruction must run with the
+// register A, X or Y holding the immediate value, written as in LDA, LDX and LDY.
+func (p *Parser) parseAssertRegister() (*AssertRegisterStmt, error) {
+	if err := p.nextToken(); err != nil {
+		return nil, err
+	}
+	if p.current == nil || p.current.Type != IDENT || (p.current.Value != "A" && p.current.Value != "X" && p.current.Value != "Y") {
+		return nil, fmt.Errorf("assert_reg needs a register name: A, X or Y")
+	}
+	register := p.current.Value
+	if err := p.nextToken(); err != nil {
+		return nil, err
+	}
+	if p.current == nil || p.current.Type != COMMA {
+		return nil, fmt.Errorf("assert_reg needs a comma after the register name")
+	}
+	if err := p.nextToken(); err != nil {
+		return nil, err
+	}
+	if p.current == nil || p.current.Type != HASH {
+		return nil, fmt.Errorf("assert_reg needs an immediate value: #value, #<value or #>value")
+	}
+	hashValue := p.current.Value
+	if err := p.nextToken(); err != nil {
+		return nil, err
+	}
+	if p.current == nil || (p.current.Type != NUMBER && p.current.Type != IDENT) {
+		return nil, fmt.Errorf("assert_reg needs a number or identifier after %s", hashValue)
+	}
+	operand := hashValue + p.parseOperand()
+	if p.current != nil && p.current.Type != NEWLINE && p.current.Type != EOF && p.current.Type != COMMENT {
+		return nil, fmt.Errorf("assert_reg takes a register name and an immediate value only")
+	}
+	return &AssertRegisterStmt{Register: register, Operand: operand}, nil
 }
 
 func (p *Parser) parseAssertMacro(hasCondition bool) (*AssertStmt, error) {

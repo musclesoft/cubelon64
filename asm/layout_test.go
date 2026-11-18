@@ -36,6 +36,12 @@ func TestConfiguredSegmentsFollowTheirRegionsAddresses(t *testing.T) {
 
 func assembleSource(t *testing.T, source string) error {
 	t.Helper()
+	_, err := assembleSourceKept(t, source)
+	return err
+}
+
+func assembleSourceKept(t *testing.T, source string) (*Assembler, error) {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "source.s")
 	if err := os.WriteFile(path, []byte(source), 0644); err != nil {
 		t.Fatal(err)
@@ -44,7 +50,8 @@ func assembleSource(t *testing.T, source string) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewAssembler(config, filepath.Dir(path)).AssembleFile(path)
+	assembler := NewAssembler(config, filepath.Dir(path))
+	return assembler, assembler.AssembleFile(path)
 }
 
 func TestSymbolsMayNotBeDefinedTwice(t *testing.T) {

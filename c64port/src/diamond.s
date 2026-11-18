@@ -80,8 +80,8 @@ DIAMOND_BUILD_STATE: .res 1
     sta SPIN_TILE - 1,y
     dey
     bne @empty
+    assert_reg Y, #0
     ldx #0
-    ldy #0
 @unpack:
     lda (SPIN_DATA_PTR),y
     sta SPIN_TILE,x

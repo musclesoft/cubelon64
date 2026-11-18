@@ -74,11 +74,11 @@
     sta VIC_BG3
 
     ; $D012 (VIC_RASTER): Raster compare (for interrupts, not used)
-    lda #$00
+    assert_reg A, #$00
     sta VIC_RASTER
 
     ; $D01A (VIC_IRQ_ENABLE): Interrupt enable - disable all VIC interrupts
-    lda #$00
+    assert_reg A, #$00
     sta VIC_IRQ_ENABLE
 
     ; $D019 (VIC_IRQ_STATUS): Interrupt status - acknowledge any pending interrupts
@@ -88,7 +88,7 @@
     ; $D01B (VIC_SPR_PRIORITY): Sprite-to-background priority
     ; 1 = sprite behind background, 0 = sprite in front
     ; Set all sprites (bits 0-7) behind background
-    lda #$FF
+    assert_reg A, #$FF
     sta VIC_SPR_PRIORITY
 
     ; $D01C (VIC_SPR_MULTICOLOR): Sprite multicolor mode
@@ -109,7 +109,7 @@
 
     ; $D017 (VIC_SPR_EXPAND_Y): Sprite Y expansion (double height)
     ; 0 = normal, 1 = double height
-    lda #$00
+    assert_reg A, #$00
     sta VIC_SPR_EXPAND_Y
 
     ; $D010 (VIC_SPR_HI_X): Sprite X MSB (9th bit for X > 255)
@@ -130,7 +130,7 @@
 
     ; $D800-$DBE7: Color RAM (1000 bytes for 40×25 screen)
     ; Set all screen colors to black
-    ldx #0
+    assert_reg X, #0
     lda #COLOR_BLACK
 @init_color_ram:
     sta COLOR,x

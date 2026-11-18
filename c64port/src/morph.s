@@ -241,8 +241,8 @@ corner_y_word:
     ldx MORPH_ROW_INDEX
     lda petal_row_offset,x
     bpl @petal_row
+    assert_reg A, #$FF
     ldx #TILE_ROW_BYTES - 1
-    lda #$FF
 @empty:
     sta MORPH_ROW,x
     dex
@@ -295,8 +295,8 @@ mirror_column:
 
 ; ─── Mirror the folded rows vertically into the tile of the current state ────
 .proc mirror_vertically
+    assert_reg Y, #LAST_ROW_OFFSET
     ldx #0
-    ldy #LAST_ROW_OFFSET
 @row_pair:
     lda MORPH_FOLDED,x
     and MORPH_FOLDED,y

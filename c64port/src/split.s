@@ -100,7 +100,7 @@ SPLIT_MIRRORED_IMAGES: .res SPLIT_STATES * IMAGE_BYTES
     jsr render_quadrant
     lda #<SPLIT_STANDING
     sta SPLIT_QUAD_PTR
-    lda #>SPLIT_STANDING
+    assert_reg A, #>SPLIT_STANDING
     sta SPLIT_QUAD_PTR + 1
     jsr unshift_petal
     lda #LYING

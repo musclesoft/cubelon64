@@ -65,7 +65,7 @@
     sta FLOWER_DISSOLVE
     jsr flower_dissolve_tile
     lda DS_IMAGE
-    ldx #<early_start
+    assert_reg X, #<early_start
     ldy #>early_start
     cmp #DISSOLVE_EARLY_IMAGES
     bcc @home

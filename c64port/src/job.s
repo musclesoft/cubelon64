@@ -36,7 +36,7 @@ JOB_BUILT: .res 1
 .export build_request
 
 .proc job_init
-    lda #0
+    assert_reg A, #0
     sta JOB_REQUESTED
     sta JOB_BUILT
     sta DD_COPY

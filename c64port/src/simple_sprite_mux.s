@@ -46,7 +46,7 @@ MUX_DISSOLVE: .res 1                ; Nonzero from the frame before the flower's
 ; Modifies: A
 
 .proc simple_mux_init
-    lda #0
+    assert_reg A, #0
     sta MUX_DISSOLVE
     sta MUX_SIMPLE
     sta SIMPLE_BAND

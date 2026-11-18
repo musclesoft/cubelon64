@@ -85,7 +85,7 @@ SPIN_MIRRORED_IMAGES: .res SPIN_IMAGE_COUNT * IMAGE_BYTES
     ldx #<spin_half_tiles
     ldy #>spin_half_tiles
     jsr delta_start
-    lda #0
+    assert_reg A, #0
     sta SPIN_STATE
 @state:
     jsr expand_half_tile

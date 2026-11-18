@@ -21,12 +21,13 @@ var errConditionNotMet = errors.New("condition not met")
 type MetaAssertion struct {
 	Address      int    `json:"address"`
 	MemoryAddr   int    `json:"memory_addr"`
-	Type         string `json:"type"` // "memory", "value" or "flag"
+	Type         string `json:"type"` // "memory", "value", "flag" or "register"
 	ExpectedFile string `json:"expected_file,omitempty"`
 	Length       int    `json:"length,omitempty"`
 	FileOffset   int    `json:"file_offset,omitempty"`
 	ExpectedVal  *int   `json:"expected_value,omitempty"`
 	Flag         string `json:"flag,omitempty"`
+	Register     string `json:"register,omitempty"`
 	CondSymbol   string `json:"cond_symbol,omitempty"`
 	CondValue    *int   `json:"cond_value,omitempty"`
 }
@@ -45,7 +46,7 @@ type AssertionChecker struct {
 	BaseDir        string
 	PassCount      int
 	CheckedAsserts map[string]bool           // Track which assertions (PC+condition) we've checked
-	FlagSeen       map[flagAssertionKey]bool // flag assertions reached at least once
+	ReachedSeen    map[reachedAssertionKey]bool // flag and register assertions reached at least once
 }
 
 // LoadMetadata loads a .meta.json file
@@ -99,7 +100,7 @@ func NewAssertionChecker(meta *Metadata, prgDir string) *AssertionChecker {
 		Meta:           meta,
 		BaseDir:        prgDir,
 		CheckedAsserts: make(map[string]bool),
-		FlagSeen:       make(map[flagAssertionKey]bool),
+		ReachedSeen:    make(map[reachedAssertionKey]bool),
 	}
 }
 
@@ -118,7 +119,8 @@ func (ac *AssertionChecker) AllPassed() bool {
 }
 
 // Check runs assertions for the current PC
-func (ac *AssertionChecker) Check(pc uint16, status byte, mem *c64.Memory) {
+func (ac *AssertionChecker) Check(cpu *m6502.CPU, mem *c64.Memory) {
+	pc := cpu.PC
 	if ac.Meta == nil {
 		return
 	}
@@ -133,7 +135,11 @@ func (ac *AssertionChecker) Check(pc uint16, status byte, mem *c64.Memory) {
 	anyChecked := false
 	for i, assertion := range assertions {
 		if assertion.Type == "flag" {
-			ac.checkFlag(pc, i, &assertion, status)
+			ac.checkFlag(pc, i, &assertion, cpu.P)
+			continue
+		}
+		if assertion.Type == "register" {
+			ac.checkRegister(pc, i, &assertion, cpu)
 			continue
 		}
 
@@ -199,14 +205,41 @@ func (ac *AssertionChecker) checkFlag(pc uint16, index int, assertion *MetaAsser
 	if actual != expected {
 		panic(fmt.Sprintf("assertion failed at PC=$%04X: executed with flag %s = %d, expected %d", pc, assertion.Flag, actual, expected))
 	}
-	key := flagAssertionKey{pc, index}
-	if !ac.FlagSeen[key] {
-		ac.FlagSeen[key] = true
+	ac.markReached(pc, index)
+}
+
+// checkRegister panics whenever the instruction at pc is about to run with the asserted register
+// holding another value. Like checkFlag it runs on every execution.
+func (ac *AssertionChecker) checkRegister(pc uint16, index int, assertion *MetaAssertion, cpu *m6502.CPU) {
+	if assertion.ExpectedVal == nil {
+		panic(fmt.Sprintf("register assertion at PC=$%04X is missing its value", pc))
+	}
+	var actual byte
+	switch assertion.Register {
+	case "A":
+		actual = cpu.A
+	case "X":
+		actual = cpu.X
+	case "Y":
+		actual = cpu.Y
+	default:
+		panic(fmt.Sprintf("register assertion at PC=$%04X has the unknown register %q", pc, assertion.Register))
+	}
+	if int(actual) != *assertion.ExpectedVal {
+		panic(fmt.Sprintf("assertion failed at PC=$%04X: executed with register %s = $%02X, expected $%02X", pc, assertion.Register, actual, *assertion.ExpectedVal))
+	}
+	ac.markReached(pc, index)
+}
+
+func (ac *AssertionChecker) markReached(pc uint16, index int) {
+	key := reachedAssertionKey{pc, index}
+	if !ac.ReachedSeen[key] {
+		ac.ReachedSeen[key] = true
 		ac.PassCount++
 	}
 }
 
-type flagAssertionKey struct {
+type reachedAssertionKey struct {
 	pc    uint16
 	index int
 }
@@ -455,7 +488,7 @@ type immediateLoadStats struct {
 }
 
 // ImmediateLoadAnalyzer counts for every executed LDA, LDX and LDY immediate how often the register
-// already held the value, and suggests removing those that always did. A load that runs before
+// already held the value, and suggests replacing those that always did with assert_reg. A load that runs before
 // anything has written its register is never redundant: the emulator's start value is not a value
 // the program put there.
 type ImmediateLoadAnalyzer struct {
@@ -556,7 +589,8 @@ func (a *ImmediateLoadAnalyzer) suggestion(pc uint16) string {
 	}
 	flags := "N and Z unchanged too"
 	if stats.flagsChanged > 0 {
-		flags = fmt.Sprintf("N or Z differed in %d executions: keep it if they are read", stats.flagsChanged)
+		flags = fmt.Sprintf("N or Z differed in %d executions: keep the load if they are read", stats.flagsChanged)
 	}
-	return fmt.Sprintf("%s: remove %s %s (register held the value in all %d executions; %s)", load.location(), load.Mnemonic, load.Operand, stats.executions, flags)
+	register := strings.TrimPrefix(load.Mnemonic, "LD")
+	return fmt.Sprintf("%s: replace %s %s with assert_reg %s, %s (register held the value in all %d executions; %s)", load.location(), load.Mnemonic, load.Operand, register, load.Operand, stats.executions, flags)
 }

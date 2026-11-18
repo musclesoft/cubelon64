@@ -198,8 +198,8 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
 ; music_player_init
 ; ─────────────────────────────────────────────────────────────────────────────
 .proc music_player_init
+    assert_reg A, #0
     ldx #24
-    lda #0
 @clr:
     sta SID,x
     dex
@@ -360,8 +360,8 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
     lda #0
     sta PLAYER_DIRTY
     lda CH0_CTRL_A
-    beq @ch0_caught_up      ; rest/silence: a commit would keep re-forcing a reload
-    ldx #0                  ; from the stale period, a CIA fire-rate runaway
+    beq @ch0_caught_up      ; rest/silence: a commit would keep re-forcing a reload from the stale period, a CIA fire-rate runaway
+    assert_reg X, #0
     jsr apply_toggle_period
 @ch0_caught_up:
     php                     ; music_player_write_ctrl masks interrupts; plp restores them
@@ -376,7 +376,7 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
     beq @done
     lda ZP_FRAME_CTRL_A+1
     beq @ch1_caught_up
-    ldx #1
+    assert_reg X, #1
     jsr apply_toggle_period
 @ch1_caught_up:
     php

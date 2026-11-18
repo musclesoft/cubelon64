@@ -104,7 +104,7 @@ render_with_slots:
     ; Edges 1→2 and 3→0 share division result (stored in DIV_RESULT_12)
     ldx #0
     ldy #4
-    lda #DIV_SLOT_01
+    assert_reg A, #DIV_SLOT_01
     jsr compute_edge_division
     ldx #4
     ldy #8
@@ -114,7 +114,7 @@ render_with_slots:
     beq @divisions_done
     ldx #8
     ldy #12
-    lda #DIV_SLOT_23
+    assert_reg A, #DIV_SLOT_23
     jsr compute_edge_division
     ldx #12
     ldy #0
@@ -157,7 +157,7 @@ render_with_slots:
     sta SPAN_ROW0_VALID
     jmp @get_span1
 @no_span0:
-    lda #0
+    assert_reg A, #0
     sta SPAN_ROW0_VALID
 
 @get_span1:
@@ -175,7 +175,7 @@ render_with_slots:
     sta SPAN_ROW1_VALID
     jmp @downsample
 @no_span1:
-    lda #0
+    assert_reg A, #0
     sta SPAN_ROW1_VALID
 
 @downsample:

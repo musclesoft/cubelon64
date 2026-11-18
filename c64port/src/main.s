@@ -72,7 +72,7 @@ CIA2_PORTA = $DD00          ; CIA2 port A (VIC bank selection)
 .export main
 .export FRAME
 main:
-    sei
+    assert_flag I, 1
     lda #$35                ; I/O visible, KERNAL and BASIC ROMs banked out
     sta CPU_PORT
     lda #<ignore_nmi
@@ -101,7 +101,7 @@ main:
 
 main_loop:
     jsr frame_body          ; The first frame's work, before its first tick
-    cli
+    assert_flag I, 0
     jmp job_main            ; Everything else is the job's: the frames' work comes from the interrupt
 
 ; The work of a frame: the sequencer advances at the frame's end and the new frame is prepared before the screen
@@ -300,7 +300,7 @@ start_music:
     lda MUSIC_ON
     bne @running
     jsr music_player_init
-    lda #1
+    assert_reg A, #1
     sta MUSIC_ON
 @running:
     rts

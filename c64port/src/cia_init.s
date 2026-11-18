@@ -7,7 +7,7 @@
 
 .export clear_cia
 .proc clear_cia
-    lda #0
+    assert_reg A, #0
     sta CIA1_CRA
     sta CIA1_CRB
     lda #$7F

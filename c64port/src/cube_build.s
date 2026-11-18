@@ -63,16 +63,16 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
 
 ; ─── Work out where every image lives and start with none built ──────────────
 .proc cube_build_init
-    lda #0
+    assert_reg A, #0
     sta CUBE_BUILT
     sta CUBE_AREA
     sta CUBE_MOVED
     jsr cube_render_init
-    lda #<CUBE_MOVE_BASE
+    assert_reg A, #<CUBE_MOVE_BASE
     sta CUBE_MOVE_DST
     lda #>CUBE_MOVE_BASE
+    assert_reg X, #0
     sta CUBE_MOVE_DST + 1
-    ldx #0
 @slot:
     ldy CUBE_AREA
     txa

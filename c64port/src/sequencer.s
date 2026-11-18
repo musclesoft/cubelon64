@@ -123,7 +123,7 @@ INITIAL_FRAME = START_FRAME     ; Start at 0 to play the idle frames before the 
 .endproc
 
 .proc clear_timeline
-    lda #0
+    assert_reg A, #0
     sta SEQ_STATE
     sta SEQ_PHASE
     sta SEQ_EVENT_INDEX

@@ -44,12 +44,13 @@ type Assembler struct {
 type Assertion struct {
 	Address      int    `json:"address"`
 	MemoryAddr   int    `json:"memory_addr"` // Evaluated address to check
-	Type         string `json:"type"`        // "memory", "value" or "flag"
+	Type         string `json:"type"`        // "memory", "value", "flag" or "register"
 	ExpectedFile string `json:"expected_file,omitempty"`
 	Length       int    `json:"length,omitempty"`
 	FileOffset   int    `json:"file_offset,omitempty"`
 	ExpectedVal  *int   `json:"expected_value,omitempty"`
 	Flag         string `json:"flag,omitempty"` // for flag assertions: C, Z, I, D, V or N
+	Register     string `json:"register,omitempty"` // for register assertions: A, X or Y
 	CondSymbol   string `json:"cond_symbol,omitempty"`
 	CondValue    *int   `json:"cond_value,omitempty"`
 }
@@ -643,7 +644,7 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 			a.noCrossRecordBranch(s)
 			a.pc += size
 
-		case *AssertStmt, *AssertFlagStmt:
+		case *AssertStmt, *AssertFlagStmt, *AssertRegisterStmt:
 			// Assertions don't generate code, just note them
 			// We'll record them in pass2 with resolved PC
 		}
@@ -913,10 +914,33 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			currentPC := a.currentSeg.Start + len(a.currentSeg.Data)
 			value := s.Value
 			a.assertions = append(a.assertions, Assertion{Address: currentPC, Type: "flag", Flag: s.Flag, ExpectedVal: &value})
+
+		case *AssertRegisterStmt:
+			currentPC := a.currentSeg.Start + len(a.currentSeg.Data)
+			value, err := a.evalImmediate(s.Operand)
+			if err != nil {
+				return fmt.Errorf("assert_reg %s: %w", s.Register, err)
+			}
+			a.assertions = append(a.assertions, Assertion{Address: currentPC, Type: "register", Register: s.Register, ExpectedVal: &value})
 		}
 	}
 
 	return nil
+}
+
+func (a *Assembler) evalImmediate(operand string) (int, error) {
+	expr := operand
+	if !strings.HasPrefix(expr, "#<") && !strings.HasPrefix(expr, "#>") {
+		expr = strings.TrimPrefix(expr, "#")
+	}
+	value, err := a.evalExpr(expr)
+	if err != nil {
+		return 0, err
+	}
+	if value < 0 || value > 0xFF {
+		return 0, fmt.Errorf("%s does not fit in a byte", operand)
+	}
+	return value, nil
 }
 
 func (a *Assembler) sourceInstruction(path string, inst *InstructionStmt) SourceInstruction {

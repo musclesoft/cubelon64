@@ -359,8 +359,8 @@ FLOWER_DISSOLVE = FLOWER_VARS + 151
 
 ; FLOWER_TILE = the square the marching cubes end with: the rows 6-17 are black from the pixel 6 to 17
 .proc flower_square_tile
+    assert_reg A, #$FF
     ldx #0
-    lda #$FF
 @empty:
     sta FLOWER_TILE,x
     inx
@@ -458,8 +458,7 @@ flower_square_row:
     sta FLOWER_SWAP
     lda #2
     jmp @pair
-@morph:
-    lda #0
+@morph:                     ; A is already 0 here, so the pair index is just FLOWER_BETWEEN
 @pair:
     ora FLOWER_BETWEEN
     tax
@@ -583,7 +582,7 @@ flower_arrays_high:
 .segment "FLOWER11"
 
 .proc flower_build_all_widths
-    lda #0
+    assert_reg A, #0
     sta FLOWER_SHAPE
 @shape:
     jsr flower_build_widths
@@ -988,7 +987,7 @@ flower_arrays_high:
 
 .proc flower_start_shear
     lda FLOWER_SHEAR
-    ldx #0
+    assert_reg X, #0
     cmp #$80
     bcc @positive
     ldx #$FF
@@ -1105,7 +1104,7 @@ flower_arrays_high:
     lda FLOWER_CX + 1
     adc FLOWER_T + 1
     sta FLOWER_CENTRE + 1
-    ldx #0
+    assert_reg X, #0
     stx FLOWER_WRAP_INDEX
 @wrap:
     ldx FLOWER_WRAP_INDEX
