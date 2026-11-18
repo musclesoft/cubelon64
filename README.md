@@ -102,14 +102,14 @@ the comparison with the ZX frames. See `tools/README.md` for the full chain.
   tile column's chars and every other sprite pointer); each tile corner is the centre of a
   bowtie of two kites. `split.s` renders the bowtie's quadrant, standing and transposed, with
   the cube rasterizer at init and mirrors the two into the four corners of a tile (checked
-  against `proto/golden/split_tiles.bin`; `go run -C proto . split` regenerates it and
+  against `proto/golden/split_images.bin`; `go run -C proto . split` regenerates it and
   `split_table.inc`). The split frames match the ZX frames up to 859
 - Spin scene (the bowties spin a quarter turn, demo frames 880-899) implemented. The bowtie of
   the split rotates rigidly 4.5 degrees per state, the upright ones one way and the lying ones
   the other, so a tile's neighbour is its transpose. The tile of state 20 - N is the transpose of
   state N and every tile has 180 degree symmetry, so `go run -C proto . spin` renders only the
   states 0-10, fitted to the ZX frames, and ships rows 0-11 of each (`spin_data.inc`, 792
-  bytes); `spin.s` rebuilds the rest at init (checked against `proto/golden/spin_tiles.bin`).
+  bytes); `spin.s` rebuilds the rest at init (checked against `proto/golden/spin_images.bin`).
   The spin frames match the ZX frames up to 899.
 - The spin goes on (demo frames 920-1099): three more quarter turns, each a mirror of the first (`spin_step_mirrored`,
   `SPIN_MIRRORED_IMAGES` built from every spin tile with `store_mirrored_image`), the first and the repeats
