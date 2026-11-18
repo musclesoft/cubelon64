@@ -28,6 +28,7 @@ type Assembler struct {
 	immediateLoads    []SourceInstruction // every LDA, LDX and LDY immediate with its source location
 	registerTransfers []SourceInstruction // every TAX, TAY, TXA and TYA with its source location
 	immediateCompares []SourceInstruction // every CMP, CPX and CPY immediate with its source location
+	branches          []SourceInstruction // every conditional branch with its source location
 	files             []string            // list of files to assemble
 	inMacro           bool                // tracking if inside a .macro definition
 	macroName         string              // upper case name of the macro being defined
@@ -877,6 +878,9 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			if s.AddressMode == Immediate && (s.Mnemonic == "CMP" || s.Mnemonic == "CPX" || s.Mnemonic == "CPY") {
 				a.immediateCompares = append(a.immediateCompares, a.sourceInstruction(path, s))
 			}
+			if isConditionalBranch(s.Mnemonic) {
+				a.branches = append(a.branches, a.sourceInstruction(path, s))
+			}
 			if s.Mnemonic == "TAX" || s.Mnemonic == "TAY" || s.Mnemonic == "TXA" || s.Mnemonic == "TYA" {
 				a.registerTransfers = append(a.registerTransfers, a.sourceInstruction(path, s))
 			}
@@ -939,6 +943,14 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 	}
 
 	return nil
+}
+
+func isConditionalBranch(mnemonic string) bool {
+	switch mnemonic {
+	case "BCC", "BCS", "BEQ", "BMI", "BNE", "BPL", "BVC", "BVS":
+		return true
+	}
+	return false
 }
 
 func (a *Assembler) evalImmediate(operand string) (int, error) {
@@ -1176,6 +1188,7 @@ func (a *Assembler) WriteMeta(path string) error {
 		"immediate_loads":    a.immediateLoads,
 		"register_transfers": a.registerTransfers,
 		"immediate_compares": a.immediateCompares,
+		"branches":           a.branches,
 		"symbols":            a.symbols,
 	}
 

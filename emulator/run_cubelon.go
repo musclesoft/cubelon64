@@ -3227,7 +3227,7 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 	}
 	var analyzers []OptimizationAnalyzer
 	if validate && metadata != nil {
-		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters), NewImmediateLoadAnalyzer(metadata.ImmediateLoads), NewRegisterTransferAnalyzer(metadata.RegisterTransfers), NewImmediateCompareAnalyzer(metadata.ImmediateCompares))
+		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters), NewImmediateLoadAnalyzer(metadata.ImmediateLoads), NewRegisterTransferAnalyzer(metadata.RegisterTransfers), NewImmediateCompareAnalyzer(metadata.ImmediateCompares), NewBranchAnalyzer(metadata.Branches))
 	}
 
 	// Create frames directory

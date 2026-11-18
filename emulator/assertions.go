@@ -40,6 +40,7 @@ type Metadata struct {
 	ImmediateLoads    []SourceInstruction
 	RegisterTransfers []SourceInstruction
 	ImmediateCompares []SourceInstruction
+	Branches          []SourceInstruction
 	Symbols           map[string]int `json:"symbols"`
 }
 
@@ -73,6 +74,7 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 		ImmediateLoads    []SourceInstruction        `json:"immediate_loads"`
 		RegisterTransfers []SourceInstruction        `json:"register_transfers"`
 		ImmediateCompares []SourceInstruction        `json:"immediate_compares"`
+		Branches          []SourceInstruction        `json:"branches"`
 		Symbols           map[string]int             `json:"symbols"`
 	}
 	if err := json.Unmarshal(data, &rawMeta); err != nil {
@@ -86,6 +88,7 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 		ImmediateLoads:    rawMeta.ImmediateLoads,
 		RegisterTransfers: rawMeta.RegisterTransfers,
 		ImmediateCompares: rawMeta.ImmediateCompares,
+		Branches:          rawMeta.Branches,
 		Symbols:           rawMeta.Symbols,
 	}
 
@@ -913,6 +916,65 @@ func (a *ImmediateCompareAnalyzer) suggestion(pc uint16) string {
 		read = fmt.Sprintf("the flags read afterwards (%s) already held its result", flags)
 	}
 	return fmt.Sprintf("%s: remove %s %s (%s in all %d executions)", compare.location(), compare.Mnemonic, compare.Operand, read, stats.executions)
+}
+
+type branchStats struct {
+	executions int
+	taken      int
+}
+
+// BranchAnalyzer counts for every executed conditional branch how often it was taken, and suggests
+// removing those that never were.
+type BranchAnalyzer struct {
+	branches map[uint16]SourceInstruction
+	stats    map[uint16]*branchStats
+}
+
+func NewBranchAnalyzer(branches []SourceInstruction) *BranchAnalyzer {
+	return &BranchAnalyzer{
+		branches: indexByAddress(branches),
+		stats:    make(map[uint16]*branchStats),
+	}
+}
+
+func (a *BranchAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
+	if opcode&0x1F != 0x10 {
+		return
+	}
+	stats, ok := a.stats[cpu.PC]
+	if !ok {
+		stats = &branchStats{}
+		a.stats[cpu.PC] = stats
+	}
+	stats.executions++
+	if branchTaken(cpu.P, opcode) {
+		stats.taken++
+	}
+}
+
+func branchTaken(status, opcode byte) bool {
+	flags := [...]byte{m6502.FlagN, m6502.FlagV, m6502.FlagC, m6502.FlagZ}
+	flagSet := status&flags[opcode>>6] != 0
+	branchesWhenSet := opcode&0x20 != 0
+	return flagSet == branchesWhenSet
+}
+
+func (a *BranchAnalyzer) Suggestions() []string {
+	addresses := sortedAddresses(a.stats, func(stats *branchStats) bool { return stats.taken == 0 })
+	suggestions := make([]string, len(addresses))
+	for i, pc := range addresses {
+		suggestions[i] = a.suggestion(pc)
+	}
+	return suggestions
+}
+
+func (a *BranchAnalyzer) suggestion(pc uint16) string {
+	executions := a.stats[pc].executions
+	branch, known := a.branches[pc]
+	if !known {
+		return fmt.Sprintf("$%04X: branch without a source location in the metadata was never taken (%d executions)", pc, executions)
+	}
+	return fmt.Sprintf("%s: remove %s %s (never taken in %d executions)", branch.location(), branch.Mnemonic, branch.Operand, executions)
 }
 
 func loadFlags(value byte) byte {
