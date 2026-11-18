@@ -10,6 +10,7 @@
 ; grey (proto/golden/cube_images.bin).
 
 .include "include/shared_imports.inc"
+.include "include/math_helpers_private.inc"
 
 CUBE_FACES = 6
 CUBE_SUBPIXEL_ROWS = 48
@@ -80,8 +81,11 @@ PACK_LIGHT: .res 1
 .align 256
 .export CUBE_COUNTS
 CUBE_COUNTS: .res CUBE_ROWS * 24
+.export CUBE_FOUND
 CUBE_FOUND: .res CUBE_SUBPIXEL_ROWS
+.export CUBE_X1
 CUBE_X1: .res CUBE_SUBPIXEL_ROWS
+.export CUBE_X2
 CUBE_X2: .res CUBE_SUBPIXEL_ROWS
 CUBE_VERTICES: .res 16
 CUBE_STATE: .res 16
@@ -91,9 +95,11 @@ CUBE_DELTA: .res 16
 
 .import cube_changes: absolute
 .import cube_start_state: absolute
+.import mul16x8: absolute
 
 .export cube_render_init
 .export cube_render_image
+.export quad_edges
 
 ; ─── Clear the counts, once before the first image ───────────────────────────
 .proc cube_render_init
@@ -411,6 +417,12 @@ CUBE_DELTA: .res 16
     dex
     bpl @convert
 
+    jsr walk_edges
+    jmp draw_spans
+.endproc
+
+; ─── Walk the four edges of the corners in C88 down the rows ─────────────────
+.proc walk_edges
     lda #CUBE_SUBPIXEL_ROWS
     sta CUBE_ROW_MIN
     lda #0
@@ -422,7 +434,29 @@ CUBE_DELTA: .res 16
     lda EDGE_INDEX
     cmp #4
     bne @edge
-    jmp draw_spans
+    rts
+.endproc
+
+; ─── Walk the edges of the quad render_quad was given in CORNER0_X-CORNER3_Y ──
+; The rows the quad crosses end up in CUBE_FOUND (2), CUBE_X1 and CUBE_X2; the caller clears CUBE_FOUND.
+.proc quad_edges
+    ldx #3
+@corner:
+    txa
+    asl
+    asl
+    tay
+    lda CORNER0_X,y
+    sta C88_XL,x
+    lda CORNER0_X + 1,y
+    sta C88_XH,x
+    lda CORNER0_Y,y
+    sta C88_YL,x
+    lda CORNER0_Y + 1,y
+    sta C88_YH,x
+    dex
+    bpl @corner
+    jmp walk_edges
 .endproc
 
 ; ─── Walk edge EDGE_INDEX (from its corner to the next) down the rows ────────
@@ -601,45 +635,19 @@ CUBE_DELTA: .res 16
     sta EDGE_ADVANCE + 1
     lda FROM_BLOCK + 2
     beq @advance_ready
-    cmp #128
-    beq @half
-    bcs @quarter
+    eor #$FF
+    clc
+    adc #1
+    sta MATH_MUL_B
     lda EDGE_SLOPE
-    assert_flag C, 0
-    adc #3
-    sta EDGE_ADVANCE
+    sta MATH_MUL_A_LO
     lda EDGE_SLOPE + 1
-    adc #0
-    lsr
-    ror EDGE_ADVANCE
-    lsr
-    ror EDGE_ADVANCE
-    sta EDGE_ADVANCE + 1
-    lda EDGE_SLOPE
-    sec
-    sbc EDGE_ADVANCE
+    sta MATH_MUL_A_HI
+    jsr mul16x8
+    lda MATH_PROD_B1
     sta EDGE_ADVANCE
-    lda EDGE_SLOPE + 1
-    sbc EDGE_ADVANCE + 1
+    lda MATH_PROD_B2
     sta EDGE_ADVANCE + 1
-    jmp @advance_ready
-@half:
-    lda EDGE_SLOPE + 1
-    lsr
-    sta EDGE_ADVANCE + 1
-    lda EDGE_SLOPE
-    ror
-    sta EDGE_ADVANCE
-    jmp @advance_ready
-@quarter:
-    lda EDGE_SLOPE + 1
-    lsr
-    sta EDGE_ADVANCE + 1
-    lda EDGE_SLOPE
-    ror
-    lsr EDGE_ADVANCE + 1
-    ror
-    sta EDGE_ADVANCE
 @advance_ready:
 
     lda EDGE_LEFT

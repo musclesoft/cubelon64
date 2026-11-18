@@ -183,46 +183,6 @@ func Mul8x8(a, b byte) (lo, hi byte) {
 	return
 }
 
-// Div16x16: unsigned 16÷16 → (quotient byte, remainder 16-bit) using shift-and-subtract.
-// Input: dividend (lo, hi), divisor (lo, hi)
-// Output: quotient (fits in byte for our geometry: max 48), remainder (lo, hi)
-// Mirrors div16x16 in dda_proto.s - 16 iterations.
-func Div16x16(divLo, divHi, divisorLo, divisorHi byte) (quotient byte, remLo, remHi byte) {
-	cycles += 6 // Setup overhead
-	if divisorHi == 0 && divisorLo == 0 {
-		return 0xFF, 0, 0 // guard
-	}
-
-	// Shift-and-subtract: 16 iterations
-	for i := 0; i < 16; i++ {
-		cycles += 10 // ASL/ROL dividend (4) + ROL remainder (4) + ASL quotient (2)
-
-		// Shift dividend left 16-bit, MSB feeds into remainder via carry flag
-		var carry byte
-		divLo, carry = Asl(divLo)           // Shift lo, MSB → carry
-		divHi, carry = Rol(divHi, carry)    // Rotate hi, carry in, MSB → carry
-
-		// ROL remainder 16-bit: carry from dividend MSB becomes remainder LSB
-		remLo, carry = Rol(remLo, carry)    // Rotate lo, carry in from dividend
-		remHi, _ = Rol(remHi, carry)        // Rotate hi, carry from lo
-
-		// ASL quotient (make room for new bit)
-		quotient, _ = Asl(quotient)
-
-		// Compare remainder with divisor: if remainder >= divisor, subtract and set quotient bit
-		cycles += 6 // CMP + branch overhead
-		_, c := Sbc(remLo, divisorLo, 1)
-		_, c = Sbc(remHi, divisorHi, c)
-		if c != 0 { // No borrow = remainder >= divisor
-			cycles += 6 // Subtract + increment
-			remLo, c = Sbc(remLo, divisorLo, 1)
-			remHi, _ = Sbc(remHi, divisorHi, c)
-			quotient, _ = Adc(quotient, 1, 0)
-		}
-	}
-	return
-}
-
 // Mul16x8: unsigned 16×8 → 24-bit result (b0, b1, b2) using shift-and-add.
 // Input: 16-bit multiplicand (lo, hi), 8-bit multiplier
 // Output: 24-bit product (b0, b1, b2)

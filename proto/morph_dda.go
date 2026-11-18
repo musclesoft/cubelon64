@@ -18,7 +18,7 @@ func renderMorphDDA(c morphCoordinates) morphCoverage {
 	}
 
 	dest := make([]byte, morphDDAByteRows)
-	renderCorners(corners, false, dest)
+	renderCorners(corners, dest)
 	return mirrorMorphPetal(dest)
 }
 

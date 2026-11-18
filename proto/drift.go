@@ -181,7 +181,7 @@ func writeDriftData(all *[driftLastState + 1]morphCoverage) {
 	out.WriteString("; The tiles of the drift's states 1-20: tile rows 0-11 of 6 bytes (3 full mask, 3 medium mask), the other rows\n")
 	out.WriteString("; follow from the 180 degree symmetry of the tile. The tile of the odd cells of the checkerboard is its transpose.\n")
 	out.WriteString("; Each state is stored as its difference from the previous one (see delta.go)\n\n")
-	out.WriteString(".segment \"RODATA\"\n\n")
+	out.WriteString(".segment \"EARLYCODE\"\n\n")
 	out.WriteString(".export drift_half_tiles\ndrift_half_tiles:\n")
 	var states [][]byte
 	for state := 1; state <= driftLastState; state++ {

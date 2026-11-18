@@ -10,70 +10,70 @@
 .export split_waist_table
 split_waist_table:
     .word 4112  ; state  1: 8.0312
-    .word 3952  ; state  2: 7.7188
-    .word 3768  ; state  3: 7.3594
-    .word 3608  ; state  4: 7.0469
-    .word 3512  ; state  5: 6.8594
-    .word 3256  ; state  6: 6.3594
+    .word 3944  ; state  2: 7.7031
+    .word 3776  ; state  3: 7.3750
+    .word 3616  ; state  4: 7.0625
+    .word 3448  ; state  5: 6.7344
+    .word 3288  ; state  6: 6.4219
     .word 3120  ; state  7: 6.0938
-    .word 2960  ; state  8: 5.7812
-    .word 2816  ; state  9: 5.5000
-    .word 2616  ; state 10: 5.1094
-    .word 2432  ; state 11: 4.7500
+    .word 2952  ; state  8: 5.7656
+    .word 2792  ; state  9: 5.4531
+    .word 2592  ; state 10: 5.0625
+    .word 2456  ; state 11: 4.7969
     .word 2296  ; state 12: 4.4844
-    .word 2120  ; state 13: 4.1406
-    .word 2000  ; state 14: 3.9062
-    .word 1784  ; state 15: 3.4844
-    .word 1640  ; state 16: 3.2031
-    .word 1480  ; state 17: 2.8906
-    .word 1224  ; state 18: 2.3906
+    .word 2128  ; state 13: 4.1562
+    .word 1960  ; state 14: 3.8281
+    .word 1800  ; state 15: 3.5156
+    .word 1632  ; state 16: 3.1875
+    .word 1472  ; state 17: 2.8750
+    .word 1312  ; state 18: 2.5625
     .word 1136  ; state 19: 2.2188
-    .word 952  ; state 20: 1.8594
+    .word 968  ; state 20: 1.8906
 
 .export split_wide_table
 split_wide_table:
     .word 4120  ; state  1: 8.0469
-    .word 4016  ; state  2: 7.8438
+    .word 4080  ; state  2: 7.9688
     .word 4048  ; state  3: 7.9062
-    .word 3944  ; state  4: 7.7031
-    .word 3936  ; state  5: 7.6875
-    .word 3904  ; state  6: 7.6250
-    .word 3888  ; state  7: 7.5938
+    .word 4016  ; state  4: 7.8438
+    .word 3952  ; state  5: 7.7188
+    .word 3936  ; state  6: 7.6875
+    .word 3896  ; state  7: 7.6094
     .word 3864  ; state  8: 7.5469
-    .word 3792  ; state  9: 7.4062
-    .word 3856  ; state 10: 7.5312
+    .word 3824  ; state  9: 7.4688
+    .word 3760  ; state 10: 7.3438
     .word 3752  ; state 11: 7.3281
-    .word 3720  ; state 12: 7.2656
-    .word 3648  ; state 13: 7.1250
-    .word 3640  ; state 14: 7.1094
+    .word 3656  ; state 12: 7.1406
+    .word 3680  ; state 13: 7.1875
+    .word 3648  ; state 14: 7.1250
     .word 3608  ; state 15: 7.0469
-    .word 3544  ; state 16: 6.9219
+    .word 3576  ; state 16: 6.9844
     .word 3536  ; state 17: 6.9062
-    .word 3536  ; state 18: 6.9062
-    .word 3440  ; state 19: 6.7188
+    .word 3504  ; state 18: 6.8438
+    .word 3464  ; state 19: 6.7656
     .word 3432  ; state 20: 6.7031
 
 .export split_wide_y_table
 split_wide_y_table:
     .word 4240  ; state  1: 8.2812
-    .word 4232  ; state  2: 8.2656
+    .word 4288  ; state  2: 8.3750
     .word 4352  ; state  3: 8.5000
-    .word 4432  ; state  4: 8.6562
+    .word 4408  ; state  4: 8.6094
     .word 4464  ; state  5: 8.7188
-    .word 4504  ; state  6: 8.7969
+    .word 4512  ; state  6: 8.8125
     .word 4568  ; state  7: 8.9219
     .word 4624  ; state  8: 9.0312
     .word 4680  ; state  9: 9.1406
-    .word 4696  ; state 10: 9.1719
+    .word 4664  ; state 10: 9.1094
     .word 4784  ; state 11: 9.3438
-    .word 4840  ; state 12: 9.4531
+    .word 4832  ; state 12: 9.4375
     .word 4896  ; state 13: 9.5625
     .word 4952  ; state 14: 9.6719
     .word 5000  ; state 15: 9.7656
-    .word 5072  ; state 16: 9.9062
+    .word 5056  ; state 16: 9.8750
     .word 5112  ; state 17: 9.9844
     .word 5168  ; state 18: 10.0938
-    .word 5160  ; state 19: 10.0781
+    .word 5216  ; state 19: 10.1875
     .word 5272  ; state 20: 10.2969
 
 .export split_tip_table
@@ -83,18 +83,18 @@ split_tip_table:
     .word 4648  ; state  3: 9.0781
     .word 4792  ; state  4: 9.3594
     .word 4928  ; state  5: 9.6250
-    .word 5048  ; state  6: 9.8594
+    .word 5072  ; state  6: 9.9062
     .word 5208  ; state  7: 10.1719
-    .word 5368  ; state  8: 10.4844
+    .word 5344  ; state  8: 10.4375
     .word 5488  ; state  9: 10.7188
-    .word 5592  ; state 10: 10.9219
+    .word 5624  ; state 10: 10.9844
     .word 5760  ; state 11: 11.2500
     .word 5904  ; state 12: 11.5312
-    .word 6008  ; state 13: 11.7344
+    .word 6040  ; state 13: 11.7969
     .word 6184  ; state 14: 12.0781
-    .word 6352  ; state 15: 12.4062
-    .word 6416  ; state 16: 12.5312
+    .word 6320  ; state 15: 12.3438
+    .word 6456  ; state 16: 12.6094
     .word 6600  ; state 17: 12.8906
-    .word 6728  ; state 18: 13.1406
+    .word 6736  ; state 18: 13.1562
     .word 6872  ; state 19: 13.4219
     .word 7016  ; state 20: 13.7031

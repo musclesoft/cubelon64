@@ -201,7 +201,7 @@ func renderSplitQuadrantDDA(quad morphKite) morphCoverage {
 		corners[i] = morphCorner(vertex)
 	}
 	dest := make([]byte, morphDDAByteRows)
-	renderCorners(corners, false, dest)
+	renderCorners(corners, dest)
 
 	var coverage morphCoverage
 	for shiftedY := morphDDAFirstRow; shiftedY <= morphDDALastRow; shiftedY++ {
@@ -238,7 +238,7 @@ func writeSplitTable(tables [splitStates]splitParams) {
 	out.WriteString("; Quadrant: O=(0,0) W=(waist,0) B=(wide,wide_y) T=(0,tip) in the frame of the bowtie's centre\n")
 	out.WriteString("; A word is the coordinate in pixels * 512, the rasterizer's 8.8 units in its 48x48 supersample frame\n")
 	out.WriteString("; Line comments show the coordinate in pixels\n\n")
-	out.WriteString(".segment \"RODATA\"\n")
+	out.WriteString(".segment \"EARLYCODE\"\n")
 	for field, name := range splitFieldNames {
 		fmt.Fprintf(&out, "\n.export split_%s_table\nsplit_%s_table:\n", name, name)
 		for state := 1; state < splitStates; state++ {

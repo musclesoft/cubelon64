@@ -10,101 +10,101 @@
 ;   q word = a word + morph_far_table,X * 8 + MORPH_FAR_BASE
 ; Use a word as is for X; subtract $0080 from it for Y (the rasterizer samples scanlines at their top edge)
 
-MORPH_OUTER_BASE = 1392
-MORPH_INNER_BASE = 3856
-MORPH_NEAR_BASE = 3680
+MORPH_OUTER_BASE = 1200
+MORPH_INNER_BASE = 3888
+MORPH_NEAR_BASE = 3712
 MORPH_FAR_BASE = 0
 
 .segment "EARLYCODE"
 
 .export morph_outer_table
 morph_outer_table:
-    .byte $C0  ; state  1: 4.7188
-    .byte $93  ; state  2: 3.3125
-    .byte $8C  ; state  3: 3.0938
-    .byte $81  ; state  4: 2.7500
-    .byte $74  ; state  5: 2.3438
-    .byte $71  ; state  6: 2.2500
-    .byte $69  ; state  7: 2.0000
-    .byte $5E  ; state  8: 1.6562
-    .byte $51  ; state  9: 1.2500
-    .byte $48  ; state 10: 0.9688
-    .byte $45  ; state 11: 0.8750
-    .byte $37  ; state 12: 0.4375
-    .byte $2C  ; state 13: 0.0938
-    .byte $22  ; state 14: -0.2188
-    .byte $17  ; state 15: -0.5625
-    .byte $06  ; state 16: -1.0938
-    .byte $01  ; state 17: -1.2500
-    .byte $00  ; state 18: -1.2812
-    .byte $0C  ; state 19: -0.9062
-    .byte $29  ; state 20: 0.0000
+    .byte $CA  ; state  1: 4.6562
+    .byte $9E  ; state  2: 3.2812
+    .byte $96  ; state  3: 3.0312
+    .byte $8E  ; state  4: 2.7812
+    .byte $85  ; state  5: 2.5000
+    .byte $7D  ; state  6: 2.2500
+    .byte $74  ; state  7: 1.9688
+    .byte $6A  ; state  8: 1.6562
+    .byte $61  ; state  9: 1.3750
+    .byte $59  ; state 10: 1.1250
+    .byte $4D  ; state 11: 0.7500
+    .byte $43  ; state 12: 0.4375
+    .byte $38  ; state 13: 0.0938
+    .byte $2E  ; state 14: -0.2188
+    .byte $2A  ; state 15: -0.3438
+    .byte $17  ; state 16: -0.9375
+    .byte $0C  ; state 17: -1.2812
+    .byte $00  ; state 18: -1.6562
+    .byte $1B  ; state 19: -0.8125
+    .byte $35  ; state 20: 0.0000
 
 .export morph_inner_table
 morph_inner_table:
     .byte $00  ; state  1: 12.2500
-    .byte $64  ; state  2: 12.4062
-    .byte $7B  ; state  3: 12.5469
-    .byte $79  ; state  4: 12.1719
-    .byte $8A  ; state  5: 12.0312
-    .byte $83  ; state  6: 11.8281
-    .byte $80  ; state  7: 11.5312
-    .byte $98  ; state  8: 11.5625
-    .byte $A1  ; state  9: 11.2969
-    .byte $A6  ; state 10: 11.0938
-    .byte $AF  ; state 11: 11.1406
-    .byte $B6  ; state 12: 10.8125
-    .byte $C1  ; state 13: 10.6406
-    .byte $CF  ; state 14: 10.5469
-    .byte $DF  ; state 15: 10.4531
-    .byte $EE  ; state 16: 10.1562
-    .byte $EE  ; state 17: 10.0000
-    .byte $E0  ; state 18: 9.7500
-    .byte $9B  ; state 19: 9.0469
-    .byte $1E  ; state 20: 8.0000
+    .byte $68  ; state  2: 12.5000
+    .byte $6D  ; state  3: 12.3281
+    .byte $73  ; state  4: 12.1719
+    .byte $7A  ; state  5: 12.0000
+    .byte $80  ; state  6: 11.8438
+    .byte $86  ; state  7: 11.6562
+    .byte $90  ; state  8: 11.5000
+    .byte $96  ; state  9: 11.3125
+    .byte $9E  ; state 10: 11.1875
+    .byte $AA  ; state 11: 11.0000
+    .byte $B2  ; state 12: 10.8125
+    .byte $BE  ; state 13: 10.6562
+    .byte $C7  ; state 14: 10.4844
+    .byte $C4  ; state 15: 10.3125
+    .byte $E0  ; state 16: 10.1562
+    .byte $E9  ; state 17: 9.9531
+    .byte $F8  ; state 18: 9.8125
+    .byte $88  ; state 19: 8.9062
+    .byte $1A  ; state 20: 8.0000
 
 .export morph_near_table
 morph_near_table:
     .byte $00  ; state  1: 11.9062
-    .byte $5E  ; state  2: 11.9688
-    .byte $4A  ; state  3: 11.4375
-    .byte $59  ; state  4: 11.3281
-    .byte $63  ; state  5: 11.0781
-    .byte $5A  ; state  6: 10.8438
-    .byte $5B  ; state  7: 10.6094
-    .byte $64  ; state  8: 10.4062
-    .byte $74  ; state  9: 10.2500
-    .byte $7C  ; state 10: 10.0938
-    .byte $5E  ; state 11: 9.5312
-    .byte $70  ; state 12: 9.3750
-    .byte $77  ; state 13: 9.1406
-    .byte $7B  ; state 14: 8.8906
-    .byte $87  ; state 15: 8.7344
-    .byte $94  ; state 16: 8.4062
-    .byte $8D  ; state 17: 8.1406
-    .byte $81  ; state 18: 7.9219
-    .byte $5D  ; state 19: 7.7344
-    .byte $34  ; state 20: 8.0000
+    .byte $53  ; state  2: 11.8281
+    .byte $53  ; state  3: 11.5781
+    .byte $53  ; state  4: 11.3281
+    .byte $56  ; state  5: 11.0938
+    .byte $56  ; state  6: 10.8438
+    .byte $59  ; state  7: 10.6094
+    .byte $5D  ; state  8: 10.3594
+    .byte $63  ; state  9: 10.1719
+    .byte $60  ; state 10: 9.8750
+    .byte $68  ; state 11: 9.6250
+    .byte $6D  ; state 12: 9.3906
+    .byte $73  ; state 13: 9.1406
+    .byte $77  ; state 14: 8.8906
+    .byte $70  ; state 15: 8.6562
+    .byte $86  ; state 16: 8.4062
+    .byte $8D  ; state 17: 8.1719
+    .byte $95  ; state 18: 7.9219
+    .byte $61  ; state 19: 7.9531
+    .byte $30  ; state 20: 8.0000
 
 .export morph_far_table
 morph_far_table:
-    .byte $55  ; state  1: 6.0469
-    .byte $AC  ; state  2: 6.0000
-    .byte $A5  ; state  3: 5.6719
-    .byte $AE  ; state  4: 5.4688
-    .byte $B3  ; state  5: 5.1406
+    .byte $59  ; state  1: 6.0469
+    .byte $B4  ; state  2: 6.0938
+    .byte $B0  ; state  3: 5.7812
+    .byte $AC  ; state  4: 5.4688
+    .byte $A9  ; state  5: 5.1406
     .byte $A4  ; state  6: 4.8125
-    .byte $9E  ; state  7: 4.4688
-    .byte $A1  ; state  8: 4.1719
-    .byte $A7  ; state  9: 3.8594
-    .byte $A8  ; state 10: 3.5938
-    .byte $89  ; state 11: 3.0156
+    .byte $A0  ; state  7: 4.4688
+    .byte $9E  ; state  8: 4.1250
+    .byte $9A  ; state  9: 3.7812
+    .byte $93  ; state 10: 3.4219
+    .byte $94  ; state 11: 3.0625
     .byte $91  ; state 12: 2.7031
     .byte $8F  ; state 13: 2.3281
     .byte $8B  ; state 14: 1.9531
-    .byte $8F  ; state 15: 1.6719
-    .byte $92  ; state 16: 1.1875
-    .byte $83  ; state 17: 0.7969
-    .byte $6C  ; state 18: 0.4062
-    .byte $3E  ; state 19: 0.0625
+    .byte $7B  ; state 15: 1.5781
+    .byte $88  ; state 16: 1.1875
+    .byte $85  ; state 17: 0.7969
+    .byte $84  ; state 18: 0.4062
+    .byte $41  ; state 19: 0.2031
     .byte $00  ; state 20: 0.0000

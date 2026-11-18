@@ -168,235 +168,6 @@ func calcRotation(frameNum byte) [4]corner {
 	return corners
 }
 
-// ─── DDA edge walking ────────────────────────────────────────────────────────
-
-type ddaEdge struct {
-	xCurrent byte // current X position (integer pixel)
-	errLo    byte // 16-bit Bresenham error accumulator, lo byte
-	errHi    byte // 16-bit Bresenham error accumulator, hi byte
-	remLo    byte // (dx_full % dy_full), lo byte — added to err each step
-	remHi    byte // (dx_full % dy_full), hi byte
-	dyLo     byte // dy_full = y1_fixed − y0_fixed, lo byte — threshold for err
-	dyHi     byte // dy_full, hi byte; both zero means inactive (0-span edge)
-	baseStep byte // floor(dx_full / dy_full): unconditional X pixels per scanline
-	dxSign   byte // 0=positive (INC X), 1=negative (DEC X)
-	yStart   byte // first active integer scanline  = ceil(y0_fixed/256)
-	yEnd     byte // first inactive integer scanline = ceil(y1_fixed/256)
-}
-
-// edgeDivResult holds the division result shared between parallel edges.
-type edgeDivResult struct {
-	baseStep byte
-	remLo    byte
-	remHi    byte
-	dyLo     byte
-	dyHi     byte
-}
-
-// computeEdgeDivision computes the Bresenham division for an edge (x0,y0)→(x1,y1).
-// Returns division result that can be shared between parallel edges.
-// Mirrors the div16x16 portion of initEdge.
-func computeEdgeDivision(x0Lo, x0Hi, y0Lo, y0Hi, x1Lo, x1Hi, y1Lo, y1Hi byte) edgeDivResult {
-	y0Full := uint16(y0Hi)<<8 | uint16(y0Lo)
-	y1Full := uint16(y1Hi)<<8 | uint16(y1Lo)
-	x0Full := uint16(x0Hi)<<8 | uint16(x0Lo)
-	x1Full := uint16(x1Hi)<<8 | uint16(x1Lo)
-
-	// Sort top-to-bottom to get canonical direction
-	if y0Full > y1Full {
-		x0Lo, x0Hi, y0Lo, y0Hi, x1Lo, x1Hi, y1Lo, y1Hi =
-			x1Lo, x1Hi, y1Lo, y1Hi, x0Lo, x0Hi, y0Lo, y0Hi
-		y0Full, y1Full = y1Full, y0Full
-		x0Full, x1Full = x1Full, x0Full
-	}
-
-	dyFull := y1Full - y0Full
-	dyLo := byte(dyFull)
-	dyHi := byte(dyFull >> 8)
-
-	// dx_full magnitude (unsigned)
-	var dxFullLo, dxFullHi byte
-	if x1Full >= x0Full {
-		dxFullLo = byte(x1Full - x0Full)
-		dxFullHi = byte((x1Full - x0Full) >> 8)
-	} else {
-		dxFullLo = byte(x0Full - x1Full)
-		dxFullHi = byte((x0Full - x1Full) >> 8)
-	}
-
-	// Division: dx_full / dy_full → baseStep + remainder
-	baseStep, remLo, remHi := cpu8.Div16x16(dxFullLo, dxFullHi, dyLo, dyHi)
-
-	return edgeDivResult{baseStep, remLo, remHi, dyLo, dyHi}
-}
-
-// initEdge sets up a DDA edge from Fixed88 corner (x0,y0) to (x1,y1).
-// All coordinates are full 8.8 Fixed88: lo=fractional byte, hi=integer byte.
-// Uses the ceil rule for yStart/yEnd to match the reference's half-open interval.
-// Accepts optional pre-computed division result to share between parallel edges.
-// Mirrors init_edge_common in render.s (updated for 16-bit Bresenham).
-func initEdge(x0Lo, x0Hi, y0Lo, y0Hi, x1Lo, x1Hi, y1Lo, y1Hi byte, divResult *edgeDivResult) ddaEdge {
-	var e ddaEdge
-
-	y0Full := uint16(y0Hi)<<8 | uint16(y0Lo)
-	y1Full := uint16(y1Hi)<<8 | uint16(y1Lo)
-	x0Full := uint16(x0Hi)<<8 | uint16(x0Lo)
-	x1Full := uint16(x1Hi)<<8 | uint16(x1Lo)
-
-	// Sort top-to-bottom (smaller y = higher on screen).
-	// 6502: compare y0/y1 as 16-bit; conditional swap of all 4 byte pairs.
-	if y0Full > y1Full {
-		x0Lo, x0Hi, y0Lo, y0Hi, x1Lo, x1Hi, y1Lo, y1Hi =
-			x1Lo, x1Hi, y1Lo, y1Hi, x0Lo, x0Hi, y0Lo, y0Hi
-		y0Full, y1Full = y1Full, y0Full
-		x0Full, x1Full = x1Full, x0Full
-	}
-
-	// Active scanline range using the ceil rule:
-	//   reference activates edge at integer y iff y0_fixed <= y*256 < y1_fixed.
-	//   → yStart = ceil(y0_fixed/256), yEnd = ceil(y1_fixed/256)
-	// 6502: LDA yLo; BEQ no_inc; INC yHi
-	e.yStart = y0Hi
-	if y0Lo > 0 {
-		e.yStart++
-	}
-	e.yEnd = y1Hi
-	if y1Lo > 0 {
-		e.yEnd++
-	}
-
-	if e.yStart >= e.yEnd {
-		return e // spans 0 scanlines; dyHi|dyLo stay 0 → stepEdge skips
-	}
-
-	// dx_full: 16-bit magnitude and sign.
-	var dxFullLo, dxFullHi byte
-	if x1Full >= x0Full {
-		dxFullLo = byte(x1Full - x0Full)
-		dxFullHi = byte((x1Full - x0Full) >> 8)
-		e.dxSign = 0
-	} else {
-		dxFullLo = byte(x0Full - x1Full)
-		dxFullHi = byte((x0Full - x1Full) >> 8)
-		e.dxSign = 1
-	}
-
-	// Use pre-computed division result if provided (for parallel edge optimization)
-	if divResult != nil {
-		e.baseStep = divResult.baseStep
-		e.remLo = divResult.remLo
-		e.remHi = divResult.remHi
-		e.dyLo = divResult.dyLo
-		e.dyHi = divResult.dyHi
-	} else {
-		// dy_full = y1_fixed − y0_fixed (16-bit, > 0).
-		// 6502: SEC; LDA y1Lo; SBC y0Lo → dyLo (with borrow); LDA y1Hi; SBC y0Hi → dyHi
-		dyFull := y1Full - y0Full
-		e.dyLo = byte(dyFull)
-		e.dyHi = byte(dyFull >> 8)
-
-		// Bresenham decomposition: quotient (8-bit, ≤48 for our geometry) + 16-bit remainder.
-		// 6502: div16x16 using shift-and-subtract (16 iterations).
-		e.baseStep, e.remLo, e.remHi = cpu8.Div16x16(dxFullLo, dxFullHi, e.dyLo, e.dyHi)
-	}
-
-	// Sub-pixel start correction: advance xCurrent and seed err to account for
-	// the fractional y of the start corner (distance from y0_fixed to yStart*256).
-	//   yDelta = yStart*256 − y0_fixed = 256 − y0Lo   (0 when y0Lo==0)
-	// 6502: if y0Lo==0 skip; LDA #0; SEC; SBC y0Lo → yDelta (fits in byte: 1–255)
-	var yDelta byte
-	if y0Lo > 0 {
-		yDelta, _ = cpu8.Sbc(0, y0Lo, 1) // 256 - y0Lo
-	}
-
-	if yDelta > 0 {
-		// xAdvanceFull = dx_full * yDelta / dy_full  (in Fixed88 units, ≤ dx_full ≤ 12288 → uint16 ok)
-		// errInit      = dx_full * yDelta % dy_full   (16-bit Bresenham seed)
-		// 6502: mul16x8 (dxFull × yDelta) → 24-bit; div24x16 by dyFull
-		prod0, prod1, prod2 := cpu8.Mul16x8(dxFullLo, dxFullHi, yDelta)
-		xAdvLo, xAdvHi, errLo, errHi := cpu8.Div24x16(prod0, prod1, prod2, e.dyLo, e.dyHi)
-
-		// xCurrent = (x0_fixed ± xAdvanceFull + 128) >> 8  (integer pixel at yStart, rounded)
-		// Round to nearest pixel: add 128 before >>8.
-		// 6502: CLC/ADC or SEC/SBC for 16-bit with carry threading
-		var xFixedLo, xFixedHi byte
-		var carry byte
-		if e.dxSign == 0 {
-			// Positive: (x0Full + xAdvanceFull + 128) >> 8
-			xFixedLo, carry = cpu8.Adc(x0Lo, xAdvLo, 0)      // Add xAdv lo
-			xFixedHi, carry = cpu8.Adc(x0Hi, xAdvHi, carry)  // Add xAdv hi with carry
-			xFixedLo, carry = cpu8.Adc(xFixedLo, 128, 0)     // Add 128 for rounding
-			xFixedHi, _ = cpu8.Adc(xFixedHi, 0, carry)       // Propagate carry to hi
-			e.xCurrent = xFixedHi                       // Take hi byte (>>8)
-		} else {
-			// Negative: (x0Full - xAdvanceFull + 128) >> 8
-			xFixedLo, carry = cpu8.Sbc(x0Lo, xAdvLo, 1)      // Subtract xAdv lo
-			xFixedHi, carry = cpu8.Sbc(x0Hi, xAdvHi, carry)  // Subtract xAdv hi with borrow
-			xFixedLo, carry = cpu8.Adc(xFixedLo, 128, 0)     // Add 128 for rounding
-			xFixedHi, _ = cpu8.Adc(xFixedHi, 0, carry)       // Propagate carry to hi
-			e.xCurrent = xFixedHi                       // Take hi byte (>>8)
-		}
-
-		e.errLo = errLo
-		e.errHi = errHi
-	} else {
-		// No sub-pixel correction: xCurrent = round(x0Full), errInit = 0
-		// 6502: LDA x0Lo; CMP #128; LDA x0Hi; ADC #0
-		e.xCurrent = x0Hi
-		if x0Lo >= 128 {
-			e.xCurrent++
-		}
-		e.errLo = 0
-		e.errHi = 0
-	}
-
-	return e
-}
-
-// stepEdge checks whether scanY intersects this edge and, if so, records the
-// X position in spanX1 or spanX2 and advances the Bresenham accumulator.
-// Mirrors step_edge_0_1 / step_edge_1_2 / ... in render.s.
-func stepEdge(e *ddaEdge, scanY byte, ic *byte, spanX1, spanX2 *byte) {
-	// Range check: [yStart, yEnd)
-	// Note: (dyHi==0 && dyLo==0) check is redundant because initEdge ensures
-	// yStart >= yEnd when dy==0, so the range check already covers inactive edges.
-	if scanY < e.yStart || cpu8.CmpGE(scanY, e.yEnd) {
-		return
-	}
-	// Record intersection (first or second)
-	if *ic == 0 {
-		*spanX1 = e.xCurrent
-	} else {
-		*spanX2 = e.xCurrent
-	}
-	*ic++
-
-	// Bresenham step:
-	//   1. Apply base step unconditionally.
-	//   2. Accumulate 16-bit remainder into 16-bit error; if error >= dy_full → extra ±1.
-	// 6502: CLC/ADC or SEC/SBC for base step, then CLC/ADC for remainder, CMP + branch for threshold.
-	if e.dxSign == 0 {
-		e.xCurrent, _ = cpu8.Adc(e.xCurrent, e.baseStep, 0) // clc / adc baseStep
-	} else {
-		e.xCurrent, _ = cpu8.Sbc(e.xCurrent, e.baseStep, 1) // sec / sbc baseStep
-	}
-
-	var carry byte
-	e.errLo, carry = cpu8.Adc(e.errLo, e.remLo, 0)  // clc / adc remLo
-	e.errHi, _ = cpu8.Adc(e.errHi, e.remHi, carry)  // adc remHi
-
-	if cpu8.Cmp16GE(e.errLo, e.errHi, e.dyLo, e.dyHi) { // err >= dy_full?
-		var c byte
-		e.errLo, c = cpu8.Sbc(e.errLo, e.dyLo, 1) // sec / sbc dyLo
-		e.errHi, _ = cpu8.Sbc(e.errHi, e.dyHi, c) // sbc dyHi
-		if e.dxSign == 0 {
-			e.xCurrent++ // inc
-		} else {
-			e.xCurrent-- // dec
-		}
-	}
-}
-
 // ─── Render ──────────────────────────────────────────────────────────────────
 
 // Bit-mask table: bit7=leftmost pixel, bit0=rightmost (same as C64 charset).
@@ -430,33 +201,15 @@ var maskBySSX = [16]byte{
 // Supersampling: 48×48 intermediate space, 2×2 → 1 with threshold 0→off,1-2→med,3-4→full.
 // Mirrors render_square in render.s.
 func renderSquare(frameNum byte, dest []byte) {
-	renderCorners(calcRotation(frameNum), true, dest)
+	renderCorners(calcRotation(frameNum), dest)
 }
 
 // renderCorners fills the convex quad given by corners (Fixed88, 48×48 supersample space)
-// and writes rows 1-17 of the two-tone bitmaps to dest.
-// sharedDivisions is only valid for parallelograms: opposite edges then share one division.
-func renderCorners(corners [4]corner, sharedDivisions bool, dest []byte) {
-	var edges [4]ddaEdge
-	if sharedDivisions {
-		// Parallel edge optimization: square has opposite edges parallel with identical division results.
-		// Edges 0→1 and 2→3 are parallel (share baseStep, rem, dy).
-		// Edges 1→2 and 3→0 are parallel (share baseStep, rem, dy).
-		// Compute division once per parallel pair → saves ~600-800 cycles (2 div16x16 calls).
-		div01 := computeEdgeDivision(corners[0].xLo, corners[0].xHi, corners[0].yLo, corners[0].yHi, corners[1].xLo, corners[1].xHi, corners[1].yLo, corners[1].yHi)
-		div12 := computeEdgeDivision(corners[1].xLo, corners[1].xHi, corners[1].yLo, corners[1].yHi, corners[2].xLo, corners[2].xHi, corners[2].yLo, corners[2].yHi)
-		edges = [4]ddaEdge{
-			initEdge(corners[0].xLo, corners[0].xHi, corners[0].yLo, corners[0].yHi, corners[1].xLo, corners[1].xHi, corners[1].yLo, corners[1].yHi, &div01),
-			initEdge(corners[1].xLo, corners[1].xHi, corners[1].yLo, corners[1].yHi, corners[2].xLo, corners[2].xHi, corners[2].yLo, corners[2].yHi, &div12),
-			initEdge(corners[2].xLo, corners[2].xHi, corners[2].yLo, corners[2].yHi, corners[3].xLo, corners[3].xHi, corners[3].yLo, corners[3].yHi, &div01),
-			initEdge(corners[3].xLo, corners[3].xHi, corners[3].yLo, corners[3].yHi, corners[0].xLo, corners[0].xHi, corners[0].yLo, corners[0].yHi, &div12),
-		}
-	} else {
-		for i := range edges {
-			from, to := corners[i], corners[(i+1)%4]
-			div := computeEdgeDivision(from.xLo, from.xHi, from.yLo, from.yHi, to.xLo, to.xHi, to.yLo, to.yHi)
-			edges[i] = initEdge(from.xLo, from.xHi, from.yLo, from.yHi, to.xLo, to.xHi, to.yLo, to.yHi, &div)
-		}
+// and writes rows 1-17 of the two-tone bitmaps to dest. The edges are walked like the cube's faces.
+func renderCorners(corners [4]corner, dest []byte) {
+	var edges [4]cubeEdge
+	for i := range edges {
+		edges[i] = cubeInitEdge(corners[i], corners[(i+1)%len(corners)])
 	}
 
 	// Geometry optimization: Based on actual bounds from refRenderSquare:
@@ -477,7 +230,7 @@ func renderCorners(corners [4]corner, sharedDivisions bool, dest []byte) {
 			var ic byte
 			var x1, x2 byte
 			for i := range edges {
-				stepEdge(&edges[i], ssY, &ic, &x1, &x2)
+				stepCubeEdge(&edges[i], ssY, &ic, &x1, &x2)
 				// Early exit: once we have 2 intersections, no need to check more edges.
 				// 6502: CPX #2 / BEQ done
 				if ic >= 2 {

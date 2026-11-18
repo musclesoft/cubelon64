@@ -91,7 +91,7 @@ the comparison with the ZX frames. See `tools/README.md` for the full chain.
 - Marching cubes scene (demo frames 168-779) implemented; validated against `proto/golden/` and
   matching the ZX frames up to 779
 - Morph scene (squares to diamonds, demo frames 800-819) implemented: `morph.s` renders the kite
-  of each of the 20 states with the cube rasterizer (`render_quad`, a division per edge) at init,
+  of each of the 20 states with the cube rasterizer (`render_quad`, which walks the quad's edges with the cube's `step_edge`) at init,
   folds it into a 24x24 tile (checked against `proto/golden/morph_tiles.bin`) and copies one tile
   per frame to the charset and sprites. The marching cubes stop at frame 780. The morph frames
   match the ZX frames up to 819
@@ -269,7 +269,7 @@ C64 characters (chars 64-82). The render pipeline:
 
 1. **Rotation**: Multiply corner offsets by sin/cos (fixed 8.8), add pivot
 2. **Scale 2x**: Double corners for 48x48 supersample space
-3. **Scanline fill**: DDA edge walking, fill spans row by row
+3. **Scanline fill**: slope edge walking (`step_edge` of `cube_render.s`), one span per row
 4. **Downsample**: 2x2 -> 1 output pixel (0 subpixels=off, 1-2=medium, 3-4=full)
 5. **Charset write**: Pack bits into character data (bit 7 = leftmost pixel)
 6. **Restore corners**: Halve corners back to 24x24 space

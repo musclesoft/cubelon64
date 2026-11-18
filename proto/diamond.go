@@ -404,7 +404,7 @@ func writeDiamondData(tiles *[diamondStates + 1]morphCoverage) {
 	out.WriteString("; The tiles of the diamond animation's states 1-20, each as its top left quarter: 12 rows of 3 bytes (the\n")
 	out.WriteString("; first 8 pixels of the full mask, of the medium mask, and the next 4 of both in the nibbles of the third\n")
 	out.WriteString("; byte). The tile has quarter turn symmetry; the tile of the odd cells of the checkerboard is its transpose\n\n")
-	out.WriteString(".segment \"RODATA\"\n\n")
+	out.WriteString(".segment \"EARLYCODE\"\n\n")
 	out.WriteString(".export diamond_quarter_tiles\ndiamond_quarter_tiles:\n")
 	var states [][]byte
 	for state := 1; state <= diamondLastState; state++ {

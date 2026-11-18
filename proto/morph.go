@@ -536,7 +536,7 @@ func writeMorphTable(rows [morphStates]morphCoordinates) {
 	fmt.Fprintf(&out, "MORPH_INNER_BASE = %d\n", table.innerBase*8)
 	fmt.Fprintf(&out, "MORPH_NEAR_BASE = %d\n", table.nearBase*8)
 	fmt.Fprintf(&out, "MORPH_FAR_BASE = %d\n\n", table.farBase*8)
-	out.WriteString(".segment \"RODATA\"\n")
+	out.WriteString(".segment \"EARLYCODE\"\n")
 	for field, name := range []string{"outer", "inner", "near", "far"} {
 		fmt.Fprintf(&out, "\n.export morph_%s_table\nmorph_%s_table:\n", name, name)
 		for state := 1; state < morphStates; state++ {

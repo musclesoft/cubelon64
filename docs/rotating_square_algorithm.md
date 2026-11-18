@@ -9,7 +9,7 @@ The rotating square is rendered as a 24×24 pixel bitmap in a 3×3 grid of C64 c
 
 1. **Rotation**: Multiply corner offsets by sin/cos (fixed 8.8), add pivot
 2. **Scale 2x**: Double corners for 48×48 supersample space
-3. **Scanline fill**: DDA edge walking, fill spans row by row in 48×48 space
+3. **Scanline fill**: slope edge walking (`step_edge` of `cube_render.s`), one span per row in 48×48 space
 4. **Downsample**: 2×2 → 1 output pixel (0 sub-pixels=off, 1-2=medium, 3-4=full)
 5. **Charset write**: Pack bits into character data (bit 7 = leftmost pixel, X=0)
 6. **Restore corners**: Halve corners back to 24×24 space
@@ -41,7 +41,7 @@ the algorithm and writes `proto/golden/*.bin`, which the C64 build checks with `
 
 - `c64port/src/rotation.s` — Fixed-point 8.8 sin/cos multiply (`mul16x16_signed32`)
 - `c64port/src/sincos_tables.s` — Sin/cos lookup tables
-- `c64port/src/render.s` — DDA scanline walker, 2×2 supersample fill, charset output
+- `c64port/src/render.s` — 2×2 supersample fill of the spans the cube edge walk finds, charset output
 - `c64port/src/charset.s` — Charset initialization
 
 ## Verification
