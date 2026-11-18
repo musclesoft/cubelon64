@@ -469,7 +469,6 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
 @sus_have:
     bcc @sus_done           ; 0-bit: end of frame
     lda PLAYER_NEXT_SUS_REL,x
-    beq @sus_next
     sbc #$10                ; carry set: val - 1 in the SusRel nibble
     sta PLAYER_NEXT_SUS_REL,x
     jmp @sus_next
@@ -1121,7 +1120,6 @@ pl_npt_ctrl_a:
     lsr
     lsr                         ; byte index
     cmp PL_TMP
-    bcs @mixed
     adc PLAYER_NPT_WAVE,x       ; C = 0
     tay
     lda PLAYER_FM_PHASE,x
@@ -1137,10 +1135,6 @@ pl_npt_ctrl_a:
     bpl @shift
 @shifted:
     and #3
-    jmp @stage
-@mixed:
-    lda #1
-@stage:
     tay
     ldx PL_CH
     lda pl_npt_ctrl_a,y

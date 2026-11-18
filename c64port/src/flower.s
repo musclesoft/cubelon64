@@ -408,7 +408,6 @@ flower_square_row:
     lda FLOWER_SCENE_STEP
     cmp #FLOWER_LAST_MORPH_BETWEEN + 1
     bcc @show
-    bne @held
     lda FLOWER_CYCLE
     clc
     adc #1
@@ -626,8 +625,6 @@ flower_arrays_high:
     dex
     bpl @circle
 
-    lda FLOWER_HALF
-    beq @done
     ldx FLOWER_SHAPE
     ldy flower_row_base,x
     lda #0
@@ -661,7 +658,6 @@ flower_arrays_high:
     sbc flower_row_base,x
     cmp FLOWER_HALF
     bcc @distance
-@done:
     rts
 .endproc
 
@@ -852,16 +848,10 @@ flower_arrays_high:
     bcc @shifted_up
     inc FLOWER_T + 1
 @shifted_up:
-    lda FLOWER_T + 1
-    bmi @from_top
-    bne @below
     lda FLOWER_T
     cmp #FLOWER_MASK_ROWS
     bcc @first_ready
-@below:
     rts
-@from_top:
-    lda #0
 @first_ready:
     sta FLOWER_ROW_FIRST
 
@@ -891,11 +881,9 @@ flower_arrays_high:
     bpl @not_above
     rts
 @not_above:
-    bne @bottom
     lda FLOWER_T
     cmp #FLOWER_MASK_ROWS
     bcc @last_ready
-@bottom:
     lda #FLOWER_MASK_ROWS - 1
 @last_ready:
     sec
@@ -1012,14 +1000,10 @@ flower_arrays_high:
     sta FLOWER_MUL_A
     stx FLOWER_NEG
     lda FLOWER_DY
-    ldx #0
-    cmp #$80
-    bcc @distance_magnitude
     eor #$FF
-    clc
+    assert_flag C, 0
     adc #1
     ldx #1
-@distance_magnitude:
     pha
     txa
     eor FLOWER_NEG
@@ -1145,7 +1129,6 @@ flower_arrays_high:
     jsr flower_shift_down
     lda FLOWER_T + 1
     bmi @first_zero
-    bne @none
     lda FLOWER_T
     cmp #48
     bcs @none
@@ -1172,11 +1155,9 @@ flower_arrays_high:
     jsr flower_shift_down
     lda FLOWER_T + 1
     bmi @none
-    bne @top
     lda FLOWER_T
     cmp #48
     bcc @last_ready
-@top:
     lda #47
 @last_ready:
     sta FLOWER_LAST
@@ -1455,8 +1436,6 @@ flower_arrays_high:
     bcc @moved
     inc FLOWER_SQ_DY + 1
 @moved:
-    lda FLOWER_T + 1
-    bne @inactive
     ldy #FLOWER_SQUARE_HALF
     lda (FLOWER_REC),y
     cmp FLOWER_T

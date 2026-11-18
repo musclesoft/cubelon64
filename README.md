@@ -216,7 +216,7 @@ the comparison with the ZX frames. See `tools/README.md` for the full chain.
   switch, the scene's step) runs in the raster interrupt after the last band, with the interrupts enabled again like the band tasks, so it interrupts the job
   wherever it is and the raster interrupts interrupt it. Nothing in the job yields or has a deadline. What the job and the frame work both call must keep no state in
   memory (`image_address` keeps it on the stack), and their variables must stay apart (the rasterizer renders into `BUILD_SLOT`, not `FRAME`). A frame's work that
-  is not done when the next frame ends makes that frame lost (`FRAME_BUSY`), which `validate` reports as an overrun. A build that is late shows as wrong frames in
+  is not done when the next frame ends is an overrun, which `validate` reports. A build that is late shows as wrong frames in
   `validate`.
 - All three tile scenes share `tiles.s`: a tile is converted once at init into an image (144
   bytes: the three char columns, the sprite's main block and its partner block, in the order

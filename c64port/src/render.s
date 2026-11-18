@@ -639,14 +639,8 @@ step_render_edge:
     ; if row0.valid: update ssXMin/ssXMax from row0
     lda SPAN_ROW0_VALID
     beq @check_row1_bounds
-    ; if (row0.x1 < ssXMin) ssXMin = row0.x1
-    cpx SPAN_ROW0_X1
-    bcc @skip_row0_x1
+    ; ssXMin = row0.x1, ssXMax = row0.x2: they replace the initial bounds
     ldx SPAN_ROW0_X1
-@skip_row0_x1:
-    ; if (row0.x2 > ssXMax) ssXMax = row0.x2
-    cpy SPAN_ROW0_X2
-    bcs @check_row1_bounds
     ldy SPAN_ROW0_X2
 
 @check_row1_bounds:

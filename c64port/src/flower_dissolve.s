@@ -301,7 +301,6 @@
     lda FLOWER_ROW_INDEX
     assert_flag C, 1
     sbc #2
-    bcc @done
     sta DS_K
     and #3
     tax
@@ -348,7 +347,6 @@
     cpx FLOWER_LAST
     beq @subpixel
     bcc @subpixel
-@done:
     rts
 .endproc
 

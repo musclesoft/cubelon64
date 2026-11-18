@@ -82,10 +82,6 @@ mul16x8:
     sta MATH_PROD_B1
     sta MATH_PROD_B2
 
-    ; Check for zero multiplier
-    lda MATH_MUL_B
-    beq mul16_done
-
     ; Initialize shifted multiplicand (24-bit): starts at (aLo, aHi, 0)
     lda MATH_MUL_A_LO
     sta MATH_SHIFT_LO

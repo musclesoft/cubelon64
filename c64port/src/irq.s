@@ -21,8 +21,6 @@ FRAME_END_BAND_Y = SPRITE_Y
 ; Modifies: A
 .export irq_init
 .proc irq_init
-    lda #0
-    sta FRAME_BUSY
     lda #<irq_entry
     sta IRQ_VECTOR
     lda #>irq_entry
@@ -148,11 +146,6 @@ raster_tasks:
     jsr music_player_sid_update
     dec VIC_BORDER
 @tick:
-    lda FRAME_BUSY
-    bne @late               ; The last frame's work is still running: this frame is lost
-    inc FRAME_BUSY
     jsr frame_work
-    dec FRAME_BUSY
-@late:
     rts
 .endproc

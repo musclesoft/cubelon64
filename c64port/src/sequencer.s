@@ -54,7 +54,7 @@ DISSOLVE_PHASE = 94               ; The flower's cycle 14, whose state 0 is the 
 DISSOLVE_SWITCH_STATE = 31        ; The state in which the simple multiplexer takes over from the flower's, the frame 3950, the last before the
                                   ; ZX frame 3951: the multiplexers draw the held flower's even rows a little differently
 FLOWER_BUILD_PHASE = 62           ; The job builds the flower's images once the diamonds' images are over; the rotating cubes' images are built by then
-INITIAL_FRAME = START_FRAME     ; Start at 0 to play the idle frames before the timeline
+INITIAL_FRAME = START_FRAME     ; The timeline starts at once: nothing idles before it
 
 .segment "CODE"
 
@@ -113,7 +113,7 @@ INITIAL_FRAME = START_FRAME     ; Start at 0 to play the idle frames before the 
 ; Sets up initial state: state=0, frame=INITIAL_FRAME, phase=0
 .proc sequencer_init
     lda #0
-    sta SEQ_MODE        ; Mode = motion (0), wait_for_start overrides it
+    sta SEQ_MODE        ; Mode = motion (0)
     lda #<INITIAL_FRAME
     sta SEQ_FRAME_LO
     lda #>INITIAL_FRAME
@@ -148,15 +148,13 @@ INITIAL_FRAME = START_FRAME     ; Start at 0 to play the idle frames before the 
     jmp enter_timeline
 .endproc
 
-; ─── Idle before START_FRAME, publish its first frame, advance after it ─────
+; ─── Publish the first frame of the timeline, advance after it ──────────────
 .proc enter_timeline
     lda SEQ_FRAME_HI
-    cmp #>START_FRAME
-    bne @start_compared
+    bne @start_compared     ; Z is that of the high byte, which START_FRAME's is 0
     lda SEQ_FRAME_LO
     cmp #<START_FRAME
 @start_compared:
-    bcc wait_for_start
     beq publish_timeline    ; The first timeline frame keeps state 0
 
     ; Increment state counter (0-39)
@@ -173,17 +171,6 @@ INITIAL_FRAME = START_FRAME     ; Start at 0 to play the idle frames before the 
     sta SEQ_STATE
 
     jmp publish_timeline
-.endproc
-
-; ─── Idle until the timeline starts ──────────────────────────────────────────
-.proc wait_for_start
-    lda #MODE_FREEZE
-    sta SEQ_MODE
-    lda #$FF                ; No animation frame yet
-    sta FRAME
-    lda #EVENT_NONE
-    sta SEQ_EVENT
-    rts
 .endproc
 
 ; ─── Derive mode, FRAME and event from state, phase and frame counter ────────

@@ -297,12 +297,10 @@ fill_sprites:
     rts
 
 start_music:
-    lda MUSIC_ON
-    bne @running
+    lda #0
     jsr music_player_init
     assert_reg A, #1
     sta MUSIC_ON
-@running:
     rts
 
 ; Runs the handler of the event SEQ_EVENT: its address - 1 is pushed, so the

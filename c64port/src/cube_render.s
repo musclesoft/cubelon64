@@ -322,23 +322,19 @@ CUBE_DELTA: .res 16
     rts
 .endproc
 
-; ─── The first product against the second: A = 1 greater, 0 equal, $FF less ──
+; ─── The first product against the second: A = 1 greater, $FF less (never equal) ──
 .proc compare_magnitudes
     lda FIRST_HIGH
     cmp PRODUCT_HIGH
     bne @decide
     lda FIRST_LOW
     cmp PRODUCT_LOW
-    beq @equal
 @decide:
     bcc @less
     lda #1
     rts
 @less:
     lda #$FF
-    rts
-@equal:
-    lda #0
     rts
 .endproc
 
@@ -721,17 +717,12 @@ CUBE_DELTA: .res 16
     rts
 .endproc
 
-; ─── Add the pattern of the face to the counts of every row with a span ──────
+; ─── Add the pattern of the face to the counts of every row from CUBE_ROW_MIN on ─
 .proc draw_spans
     ldx CUBE_ROW_MIN
-    cpx CUBE_ROW_MAX
-    bcs @none
 @row:
-    ldy CUBE_FOUND,x
     lda #0
     sta CUBE_FOUND,x
-    cpy #2
-    bne @next
     lda CUBE_X1,x
     sta SPAN_START
     lda CUBE_X2,x
@@ -758,7 +749,6 @@ CUBE_DELTA: .res 16
     inx
     cpx CUBE_ROW_MAX
     bne @row
-@none:
     rts
 .endproc
 

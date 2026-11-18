@@ -150,11 +150,9 @@ CUBE_ROW_START: .res 1
     sta CUBE_N + 1
     cmp #>CUBE_STEP_LIMIT
     bcc @running
-    bne @finished
     lda CUBE_N
     cmp #<CUBE_STEP_LIMIT
     bcc @running
-@finished:
     rts
 @running:
     lda CUBE_SLOT
@@ -245,7 +243,6 @@ CUBE_ROW_START: .res 1
     lda CUBE_STAGE + 1
     cmp #>CUBE_ENDED_FROM
     bcc @animated
-    bne @ended
     lda CUBE_STAGE
     cmp #<CUBE_ENDED_FROM
     bcs @ended
