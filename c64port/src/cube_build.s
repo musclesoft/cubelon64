@@ -112,7 +112,7 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     beq @square
     cmp #CUBE_IMAGES - 1
     bcs @last
-    clc
+    assert_flag C, 0
     adc #1
     rts
 @last:
@@ -150,7 +150,7 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     lda CUBE_MOVED
     cmp #CUBE_MOVE_SLOTS
     bcs @done
-    clc
+    assert_flag C, 0
     adc #CUBE_MOVE_FIRST_SLOT
     tax
     jsr slot_image

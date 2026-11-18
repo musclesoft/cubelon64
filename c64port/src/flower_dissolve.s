@@ -65,7 +65,7 @@
     sta FLOWER_DISSOLVE
     jsr flower_dissolve_tile
     lda DS_IMAGE
-    assert_reg X, #<early_start
+    ldx #<early_start
     ldy #>early_start
     cmp #DISSOLVE_EARLY_IMAGES
     bcc @home
@@ -90,7 +90,7 @@
     ldx #FLOWER_RECORD_BYTES
     stx FLOWER_MUL_A
     jsr flower_multiply
-    clc
+    assert_flag C, 0
     lda FLOWER_N
     adc #<flower_dissolve_records
     sta FLOWER_REC
@@ -129,7 +129,7 @@
     sta FLOWER_MUL_A
     lda DS_IMAGE
     jsr flower_multiply
-    clc
+    assert_flag C, 0
     lda FLOWER_N
     adc #<flower_dissolve_steps
     sta FLOWER_PTR
@@ -271,7 +271,7 @@
     ldx #169
     stx FLOWER_MUL_A
     jsr flower_multiply
-    clc
+    assert_flag C, 0
     lda FLOWER_N
     adc #128
     lda FLOWER_N + 1
@@ -299,7 +299,7 @@
 
 .proc flower_count_span
     lda FLOWER_ROW_INDEX
-    sec
+    assert_flag C, 1
     sbc #2
     bcc @done
     sta DS_K
@@ -321,7 +321,7 @@
     rol FLOWER_PTR2 + 1
     asl FLOWER_PTR2
     rol FLOWER_PTR2 + 1
-    clc
+    assert_flag C, 0
     lda FLOWER_PTR2
     adc #<DISSOLVE_COUNTS
     sta FLOWER_PTR2
@@ -396,7 +396,7 @@ flower_subpixel_bits:
     clc
     adc #3
     tax
-    clc
+    assert_flag C, 0
     lda FLOWER_PTR2
     adc #24
     sta FLOWER_PTR2

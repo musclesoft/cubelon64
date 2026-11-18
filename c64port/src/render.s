@@ -60,7 +60,7 @@ render_quad:
     lda CORNER0_X + 1,x
     adc CORNER2_X + 1,x
     sta RND_EDGE_X1
-    clc
+    assert_flag C, 0
     lda CORNER1_X,x
     adc CORNER3_X,x
     tay
@@ -401,7 +401,7 @@ init_edge_with_div:
     jmp @inactive
 @active:
     lda INIT_EDGE_X1_LO
-    sec
+    assert_flag C, 1
     sbc INIT_EDGE_X0_LO
     sta INIT_EDGE_DX_LO
     lda INIT_EDGE_X1_HI
@@ -563,7 +563,7 @@ step_render_edge:
     ; 16-bit Bresenham step (mirrors proto stepEdge lines 499-518)
     ldy EDGE0_DX_SIGN,x
     bne @backwards
-    clc
+    assert_flag C, 0
     adc EDGE0_BASE_STEP,x
     jmp @stepped
 @backwards:
@@ -743,7 +743,7 @@ step_render_edge:
 
     ; Check ssX+1 in row1 - [X1, X2) exclusive end
     lda SPAN_PIXEL_X
-    clc
+    assert_flag C, 0
     adc #1
     cmp SPAN_ROW1_X1
     bcc @apply_threshold    ; ssX+1 < X1
@@ -804,7 +804,7 @@ step_render_edge:
     adc SPAN_TEMP
     asl
     ora RENDER_ROW_PTR
-    clc
+    assert_flag C, 0
     adc #<PRECOMPUTED_FRAMES
     sta RENDER_ROW_PTR
     lda RENDER_ROW_PTR + 1

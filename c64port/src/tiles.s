@@ -86,7 +86,7 @@ TURN_MIRROR_OFFSET: .res 1
     lda BIT_REVERSE_TABLE,y
     pha
     txa
-    clc
+    assert_flag C, 0
     adc TURN_MIRROR_OFFSET
     tay
     pla
@@ -95,7 +95,7 @@ TURN_MIRROR_OFFSET: .res 1
     bpl @byte
 
     lda TURN_ROW_OFFSET
-    clc
+    assert_flag C, 0
     adc #TILE_ROW_BYTES
     sta TURN_ROW_OFFSET
     lda TURN_MIRROR_OFFSET
@@ -126,7 +126,7 @@ TURN_MIRROR_OFFSET: .res 1
 
 ; ─── Store the mirror image of the tile at TILE_SRC_PTR the same way ─────────
 .proc store_mirrored_image
-    sec
+    assert_flag C, 1
     jmp store_tile_image
 .endproc
 
@@ -153,7 +153,7 @@ TURN_MIRROR_OFFSET: .res 1
     beq @offset_ready
     lda mirror_column,x
 @offset_ready:
-    clc
+    assert_flag C, 0
     adc CONVERT_OFFSET
     tay
     lda (TILE_SRC_PTR),y
@@ -170,13 +170,13 @@ TURN_MIRROR_OFFSET: .res 1
     lda CONVERT_BYTES
     sta (IMAGE_PTR),y
     tya
-    clc
+    assert_flag C, 0
     adc #24
     tay
     lda CONVERT_BYTES + 1
     sta (IMAGE_PTR),y
     tya
-    clc
+    assert_flag C, 0
     adc #24
     tay
     lda CONVERT_BYTES + 2
@@ -194,7 +194,7 @@ TURN_MIRROR_OFFSET: .res 1
     sta (IMAGE_PTR),y
 
     lda CONVERT_OFFSET
-    clc
+    assert_flag C, 0
     adc #TILE_ROW_BYTES
     sta CONVERT_OFFSET
     inc CONVERT_ROW
@@ -232,7 +232,7 @@ sprite_image_index:
     dey
     bne @times_eight
     lda $0101,x
-    clc
+    assert_flag C, 0
     adc $0105,x
     sta $0101,x
     bcc @times_nine
@@ -245,7 +245,7 @@ sprite_image_index:
     dey
     bne @times_sixteen
     lda $0101,x
-    clc
+    assert_flag C, 0
     adc $0103,x
     sta $0101,x
     lda $0102,x
@@ -273,7 +273,7 @@ sprite_image_index:
     jsr image_address
     sta SHOW_IMAGE_A
     sty SHOW_IMAGE_A + 1
-    clc
+    assert_flag C, 0
     adc #IMAGE_BYTES
     sta SHOW_IMAGE_B
     tya

@@ -126,7 +126,7 @@ frame_loop:
     lda FRAME_LO
     sta CHARSET_A_PTR
     lda BUILD_SLOT
-    clc
+    assert_flag C, 0
     adc #11
     jsr frame_address
     sta CHARSET_B_PTR+1
@@ -186,7 +186,7 @@ frame_loop:
 
 @phase4:
     lda #40+11
-    sec
+    assert_flag C, 1
     sbc FRAME
     ldy #SHIFTED_OFFSETS
     jsr set_source
@@ -228,7 +228,7 @@ frame_loop:
     ldx #0
 @pointer:
     lda FRAME_LO
-    clc
+    assert_flag C, 0
     adc source_offsets,y
     sta CHARSET_A_PTR,x
     adc #3

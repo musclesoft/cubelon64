@@ -63,7 +63,7 @@ func cubeShowWriteScreen(out *strings.Builder) {
     sta CUBE_SHOW_DST + 1
     lda screen_first_code,x
     tax
-    clc
+    assert_flag C, 0
     adc #96
     sta CUBE_SCREEN_END
 @tile_row:
@@ -78,7 +78,7 @@ func cubeShowWriteScreen(out *strings.Builder) {
     ldy #0
 @code:
     lda cube_screen_codes,x
-    clc
+    assert_flag C, 0
     adc CUBE_LINE
 @store:
     sta $FFFF,y
@@ -154,7 +154,7 @@ func cubeShowWriteCharCopies(out *strings.Builder) {
 		for piece, destination := range destinations {
 			out.WriteString("    lda CUBE_SHOW_SRC\n")
 			if offset := cubeShowPieceOffsets[piece]; offset > 0 {
-				fmt.Fprintf(out, "    clc\n    adc #%d\n", offset)
+				fmt.Fprintf(out, "    assert_flag C, 0\n    adc #%d\n", offset)
 			}
 			fmt.Fprintf(out, "    sta @piece%d + 1\n    lda CUBE_SHOW_SRC + 1\n", piece)
 			if cubeShowPieceOffsets[piece] > 0 {

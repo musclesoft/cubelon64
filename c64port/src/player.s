@@ -733,7 +733,7 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
     cpy #MUSIC_BLOCK_SECOND_PAGE
     adc #0
     sta ZP_BLOCK+1,x
-    clc
+    assert_flag C, 0
     lda MUSIC_BLOCK_OFFSETS,y
     adc #<MUSIC_BLOCKS
     sta ZP_BLOCK,x
@@ -1004,7 +1004,7 @@ pl_npt_ctrl_a:
     and #4
     bne @dv_down
     lda PLAYER_FM_FREQ_LO,x
-    clc
+    assert_flag C, 0
     adc PLAYER_FM_PTR,x
     sta PLAYER_FM_FREQ_LO,x
     lda PLAYER_FM_FREQ_HI,x
@@ -1075,7 +1075,7 @@ pl_npt_ctrl_a:
     tay
     inc PLAYER_NPT_OCC,x
     lda MUSIC_NPT_WAVE_SEQS,y   ; offset of this note's pair
-    clc
+    assert_flag C, 0
     adc PL_TMP
     tay
     lda #2

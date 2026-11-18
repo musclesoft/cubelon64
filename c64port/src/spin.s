@@ -100,7 +100,7 @@ SPIN_MIRRORED_IMAGES: .res SPIN_IMAGE_COUNT * IMAGE_BYTES
     lda #>SPIN_TRANSPOSED
     sta TILE_SRC_PTR + 1
     lda #SPIN_STATES
-    sec
+    assert_flag C, 1
     sbc SPIN_STATE
     jsr store_state_image
 @next:
@@ -212,7 +212,7 @@ SPIN_MIRRORED_IMAGES: .res SPIN_IMAGE_COUNT * IMAGE_BYTES
     lda SPIN_TILE,x
     sta SPIN_TRANSPOSE_ROWS,y
     txa
-    clc
+    assert_flag C, 0
     adc #TILE_ROW_BYTES
     tax
     iny
@@ -252,7 +252,7 @@ SPIN_MIRRORED_IMAGES: .res SPIN_IMAGE_COUNT * IMAGE_BYTES
     dex
     bpl @block
     lda SPIN_MASK_OFFSET
-    clc
+    assert_flag C, 0
     adc #MASK_BYTES
     sta SPIN_MASK_OFFSET
     cmp #2 * MASK_BYTES

@@ -52,7 +52,7 @@ calc_rotation:
     lda ROT_RY
     sta CORNER1_Y
     lda ROT_RY+1
-    clc
+    assert_flag C, 0
     adc #PIVOT_Y_HI
     sta CORNER1_Y+1
 

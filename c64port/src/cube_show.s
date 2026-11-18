@@ -184,7 +184,7 @@ CUBE_ROW_START: .res 1
     lda char_slot_address + 1,y
     sta CUBE_SHOW_SRC + 1
     lda CUBE_RING_SLOT
-    clc
+    assert_flag C, 0
     adc #CUBE_SPRITE_POINTER
     sta CUBE_RING_POINTER,x
 @copy:
@@ -260,7 +260,7 @@ CUBE_ROW_START: .res 1
     jmp stage_plain
 @turned:
     txa
-    sec
+    assert_flag C, 1
     sbc #CUBE_HALF_LOOP
     tax
     lda CUBE_IMAGE_LOW,x
@@ -321,7 +321,7 @@ CUBE_ROW_START: .res 1
     adc #0
     sta CUBE_SHOW_SRC + 1
     lda turned_destination_offset,x
-    clc
+    assert_flag C, 0
     adc CUBE_CHAR_DST
     sta CUBE_SHOW_DST
     lda CUBE_CHAR_DST + 1

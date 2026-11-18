@@ -187,7 +187,7 @@ flower_dissolve_hold_blocks:
     bcc @first_run
     adc #DD_RUN_POINTERS - 1
 @first_run:
-    clc
+    assert_flag C, 0
     adc #DD_BLOCK_POINTER
     rts
 .endproc
@@ -201,7 +201,7 @@ flower_dissolve_hold_blocks:
     jsr flower_dissolve_block_pointer
     sta DD_P,x
     lda DD_N,x
-    clc
+    assert_flag C, 0
     adc #DISSOLVE_IMAGE_COUNT
     jsr flower_dissolve_block_pointer
     sta DD_P + 4,x
@@ -262,23 +262,23 @@ flower_dissolve_hold_blocks:
     lda flower_dissolve_kinds,x
     sta DD_TMP
     asl
-    clc
+    assert_flag C, 0
     adc DD_TMP
-    clc
+    assert_flag C, 0
     adc DD_LINE
     adc #DD_FIRST_CODE
     sta (DD_DST),y
     iny
-    clc
+    assert_flag C, 0
     adc #24
     sta (DD_DST),y
     iny
-    clc
+    assert_flag C, 0
     adc #24
     sta (DD_DST),y
     iny
     lda DD_IDX
-    clc
+    assert_flag C, 0
     adc #8
     sta DD_IDX
     cpy #24
@@ -387,7 +387,7 @@ flower_dissolve_hold_blocks:
     asl
     sta DD_TMP
     asl
-    clc
+    assert_flag C, 0
     adc DD_TMP
     sta DD_DST
     lda DD_COPY_HI
@@ -439,7 +439,7 @@ flower_dissolve_hold_blocks:
 
 .proc flower_dissolve_mirror_image
     asl
-    clc
+    assert_flag C, 0
     adc #2 * DISSOLVE_IMAGE_COUNT
 .endproc
 
@@ -477,7 +477,7 @@ flower_dissolve_hold_blocks:
     sta FLOWER_PTR
     sty FLOWER_PTR + 1
     lda DS_IMAGE
-    clc
+    assert_flag C, 0
     adc #DISSOLVE_IMAGE_COUNT
     jsr flower_dissolve_block
     inc DS_IMAGE
@@ -533,7 +533,7 @@ flower_dissolve_hold_blocks:
     sta DD_BASE
     lda DD_LINE
     asl
-    clc
+    assert_flag C, 0
     adc DD_LINE
     tay
     lda DD_TMP

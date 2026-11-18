@@ -164,7 +164,7 @@ SPLIT_MIRRORED_IMAGES: .res SPLIT_STATES * IMAGE_BYTES
     lda quadrant_x_word,x
     tay
     ldx SPLIT_CORNER_OFFSET
-    clc
+    assert_flag C, 0
     lda SPLIT_WORDS,y
     adc #<SPLIT_SHIFT_WORD
     sta CORNER0_X,x
@@ -173,13 +173,13 @@ SPLIT_MIRRORED_IMAGES: .res SPLIT_STATES * IMAGE_BYTES
     sta CORNER0_X + 1,x
 
     lda SPLIT_QUAD
-    clc
+    assert_flag C, 0
     adc SPLIT_CORNER
     tax
     lda quadrant_y_word,x
     tay
     ldx SPLIT_CORNER_OFFSET
-    clc
+    assert_flag C, 0
     lda SPLIT_WORDS,y
     adc #<SPLIT_Y_SHIFT_WORD
     sta CORNER0_Y,x
@@ -188,7 +188,7 @@ SPLIT_MIRRORED_IMAGES: .res SPLIT_STATES * IMAGE_BYTES
     sta CORNER0_Y + 1,x
 
     lda SPLIT_CORNER_OFFSET
-    clc
+    assert_flag C, 0
     adc #4
     sta SPLIT_CORNER_OFFSET
     inc SPLIT_CORNER
@@ -256,7 +256,7 @@ quadrant_y_word:
     sta SPLIT_ACCUMULATOR
 
     lda mirror_column,x
-    clc
+    assert_flag C, 0
     adc SPLIT_MIRROR_OFFSET
     tay
     lda SPLIT_STANDING,y
@@ -266,7 +266,7 @@ quadrant_y_word:
     sta SPLIT_ACCUMULATOR
 
     lda mirror_column,x
-    clc
+    assert_flag C, 0
     adc SPLIT_ROW_OFFSET
     tay
     lda SPLIT_LYING,y
@@ -276,14 +276,14 @@ quadrant_y_word:
     sta SPLIT_ACCUMULATOR
 
     txa
-    clc
+    assert_flag C, 0
     adc SPLIT_MIRROR_OFFSET
     tay
     lda SPLIT_LYING,y
     and SPLIT_ACCUMULATOR
     pha
     txa
-    clc
+    assert_flag C, 0
     adc SPLIT_ROW_OFFSET
     tay
     pla
@@ -292,7 +292,7 @@ quadrant_y_word:
     bpl @byte
 
     lda SPLIT_ROW_OFFSET
-    clc
+    assert_flag C, 0
     adc #TILE_ROW_BYTES
     sta SPLIT_ROW_OFFSET
     lda SPLIT_MIRROR_OFFSET
@@ -305,13 +305,13 @@ quadrant_y_word:
 
     jsr fill_lower_half
     lda SPLIT_BUILD_STATE
-    sec
+    assert_flag C, 1
     sbc #1
     ldx #<SPLIT_IMAGES
     ldy #>SPLIT_IMAGES
     jsr store_image
     lda SPLIT_BUILD_STATE
-    sec
+    assert_flag C, 1
     sbc #1
     ldx #<SPLIT_MIRRORED_IMAGES
     ldy #>SPLIT_MIRRORED_IMAGES
@@ -387,13 +387,13 @@ quadrant_y_word:
     lda #>GRID_ORIGIN
     adc checker_offset_hi,x
     sta SPLIT_SCREEN_PTR + 1
-    clc
+    assert_flag C, 0
     lda #>GRID_ORIGIN_C
     adc checker_offset_hi,x
     sta SPLIT_SCREEN_C_PTR + 1
     lda SPLIT_ROW_TABLE
     sta SPLIT_SCREEN_ROW
-    clc
+    assert_flag C, 0
     adc #CHECKER_ROWS_PER_STEP
     sta SPLIT_LAST_ROW
 @screen_row:
@@ -404,7 +404,7 @@ quadrant_y_word:
 @column:
     ldy odd_tile_screen_column,x
     lda odd_tile_char_base,x
-    clc
+    assert_flag C, 0
     adc SPLIT_ROW_CHAR
     sta (SPLIT_SCREEN_PTR),y
     sta (SPLIT_SCREEN_C_PTR),y
@@ -412,7 +412,7 @@ quadrant_y_word:
     bpl @column
 
     lda SPLIT_SCREEN_PTR
-    clc
+    assert_flag C, 0
     adc #SCREEN_ROW_BYTES
     sta SPLIT_SCREEN_PTR
     sta SPLIT_SCREEN_C_PTR

@@ -89,7 +89,7 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
     lda morph_outer_table,x
     ldy #4
     jsr scale_word
-    clc
+    assert_flag C, 0
     lda MORPH_WORD_LO
     adc #<MORPH_OUTER_BASE
     sta MORPH_WORDS + WORD_A
@@ -100,7 +100,7 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
     lda morph_inner_table,x
     ldy #3
     jsr scale_word
-    clc
+    assert_flag C, 0
     lda MORPH_WORD_LO
     adc #<MORPH_INNER_BASE
     sta MORPH_WORD_LO
@@ -113,7 +113,7 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
     lda morph_near_table,x
     ldy #3
     jsr scale_word
-    clc
+    assert_flag C, 0
     lda MORPH_WORD_LO
     adc #<MORPH_NEAR_BASE
     sta MORPH_WORD_LO
@@ -126,7 +126,7 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
     lda morph_far_table,x
     ldy #3
     jsr scale_word
-    clc
+    assert_flag C, 0
     lda MORPH_WORD_LO
     adc #<MORPH_FAR_BASE
     sta MORPH_WORD_LO
@@ -182,7 +182,7 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
 
 ; ─── MORPH_WORDS[Y] = MORPH_WORD + the outer word; keeps X ──────────────────
 .proc add_outer_word
-    clc
+    assert_flag C, 0
     lda MORPH_WORD_LO
     adc MORPH_WORDS + WORD_A
     sta MORPH_WORDS,y
@@ -225,7 +225,7 @@ corner_y_word:
     bpl @byte
 
     lda MORPH_ROW_OFFSET
-    clc
+    assert_flag C, 0
     adc #TILE_ROW_BYTES
     sta MORPH_ROW_OFFSET
     inc MORPH_ROW_INDEX
@@ -338,7 +338,7 @@ mirror_column:
     lda #>MORPH_STAGE
     sta TILE_SRC_PTR + 1
     lda MORPH_BUILD_STATE
-    sec
+    assert_flag C, 1
     sbc #1
     ldx #<MORPH_IMAGES
     ldy #>MORPH_IMAGES

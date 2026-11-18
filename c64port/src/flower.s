@@ -490,7 +490,7 @@ flower_square_row:
 @between:
     cpx #1
     beq @done
-    sec
+    assert_flag C, 1
     sbc #1
     rts
 .endproc
@@ -508,7 +508,7 @@ flower_arrays_high:
     jsr image_address
     sta SHOW_IMAGE_A
     sty SHOW_IMAGE_A + 1
-    clc
+    assert_flag C, 0
     adc #IMAGE_BYTES
     sta SHOW_IMAGE_B
     tya
@@ -610,7 +610,7 @@ flower_arrays_high:
     sta FLOWER_MUL_A
     lda flower_circle,x
     jsr flower_multiply
-    clc
+    assert_flag C, 0
     lda FLOWER_N
     adc #127
     sta FLOWER_N
@@ -640,7 +640,7 @@ flower_arrays_high:
     lda FLOWER_W16,x
     sta FLOWER_ROW_WIDTHS,y
     iny
-    clc
+    assert_flag C, 0
     lda FLOWER_REM
     adc #16
 @reduce:
@@ -674,9 +674,9 @@ flower_arrays_high:
     sta FLOWER_ROW_BASE
     txa
     asl
-    clc
+    assert_flag C, 0
     adc FLOWER_SHAPE
-    clc
+    assert_flag C, 0
     adc #FLOWER_HALF_OFFSET
     tay
     lda (FLOWER_REC),y
@@ -765,7 +765,7 @@ flower_arrays_high:
 
     lda FLOWER_SHAPE
     asl
-    clc
+    assert_flag C, 0
     adc #FLOWER_OFFSETS
     tay
     lda (FLOWER_REC),y
@@ -836,7 +836,7 @@ flower_arrays_high:
     lda FLOWER_CY + 1
     sbc #0
     sta FLOWER_T + 1
-    sec
+    assert_flag C, 1
     lda FLOWER_T
     sbc #4
     sta FLOWER_T
@@ -865,7 +865,7 @@ flower_arrays_high:
 @first_ready:
     sta FLOWER_ROW_FIRST
 
-    clc
+    assert_flag C, 0
     lda FLOWER_CY
     adc FLOWER_HALF
     sta FLOWER_T
@@ -919,14 +919,14 @@ flower_arrays_high:
     sta FLOWER_T + 1
     asl FLOWER_PTR
     rol FLOWER_PTR + 1
-    clc
+    assert_flag C, 0
     lda FLOWER_PTR
     adc FLOWER_T
     sta FLOWER_PTR
     lda FLOWER_PTR + 1
     adc FLOWER_T + 1
     sta FLOWER_PTR + 1
-    clc
+    assert_flag C, 0
     lda FLOWER_PTR
     adc #<FLOWER_MASK
     sta FLOWER_PTR
@@ -1074,7 +1074,7 @@ flower_arrays_high:
     sbc FLOWER_ACC + 1
     sta FLOWER_T + 1
 @rounded:
-    clc
+    assert_flag C, 0
     lda FLOWER_T
     adc #16
     sta FLOWER_T
@@ -1408,7 +1408,7 @@ flower_arrays_high:
     lda FLOWER_ROW_OFFSET
     adc #TILE_ROW_BYTES
     sta FLOWER_ROW_OFFSET
-    clc
+    assert_flag C, 0
     lda FLOWER_PTR
     adc #12
     sta FLOWER_PTR
@@ -1891,7 +1891,7 @@ flower_arrays_high:
     ldx #0
 @advance:
     lda FLOWER_PTR,x
-    clc
+    assert_flag C, 0
     adc #IMAGE_BYTES
     sta FLOWER_PTR,x
     bcc @next
@@ -1933,7 +1933,7 @@ flower_arrays_high:
     clc
     adc FLOWER_YO
     sta FLOWER_XA
-    clc
+    assert_flag C, 0
     adc FLOWER_YO
     sta FLOWER_YA
     ldy FLOWER_XO
@@ -1984,7 +1984,7 @@ flower_arrays_high:
     clc
     adc FLOWER_YO
     sta FLOWER_XA
-    clc
+    assert_flag C, 0
     adc FLOWER_YO
     sta FLOWER_YA
     ldy FLOWER_XO

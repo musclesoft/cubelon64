@@ -12,7 +12,7 @@
     sta CUBE_SHOW_DST + 1
     lda screen_first_code,x
     tax
-    clc
+    assert_flag C, 0
     adc #96
     sta CUBE_SCREEN_END
 @tile_row:
@@ -27,7 +27,7 @@
     ldy #0
 @code:
     lda cube_screen_codes,x
-    clc
+    assert_flag C, 0
     adc CUBE_LINE
 @store:
     sta $FFFF,y
@@ -160,7 +160,7 @@ screen_first_code:
     dey
     bpl @piece0
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #16
     sta @piece1 + 1
     lda CUBE_SHOW_SRC + 1
@@ -173,7 +173,7 @@ screen_first_code:
     dey
     bpl @piece1
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #34
     sta @piece2 + 1
     lda CUBE_SHOW_SRC + 1
@@ -201,7 +201,7 @@ screen_first_code:
     dey
     bpl @piece0
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #16
     sta @piece1 + 1
     lda CUBE_SHOW_SRC + 1
@@ -214,7 +214,7 @@ screen_first_code:
     dey
     bpl @piece1
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #34
     sta @piece2 + 1
     lda CUBE_SHOW_SRC + 1
@@ -242,7 +242,7 @@ screen_first_code:
     dey
     bpl @piece0
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #16
     sta @piece1 + 1
     lda CUBE_SHOW_SRC + 1
@@ -255,7 +255,7 @@ screen_first_code:
     dey
     bpl @piece1
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #34
     sta @piece2 + 1
     lda CUBE_SHOW_SRC + 1
@@ -283,7 +283,7 @@ screen_first_code:
     dey
     bpl @piece0
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #16
     sta @piece1 + 1
     lda CUBE_SHOW_SRC + 1
@@ -296,7 +296,7 @@ screen_first_code:
     dey
     bpl @piece1
     lda CUBE_SHOW_SRC
-    clc
+    assert_flag C, 0
     adc #34
     sta @piece2 + 1
     lda CUBE_SHOW_SRC + 1

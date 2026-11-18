@@ -221,7 +221,7 @@ CUBE_DELTA: .res 16
 .endproc
 
 .proc change_delta
-    clc
+    assert_flag C, 0
     adc CUBE_DELTA,x
     sec
     sbc #2
@@ -315,10 +315,10 @@ CUBE_DELTA: .res 16
 @minus:
     cmp #$FF
     beq @seen
-    clc
+    assert_flag C, 0
     rts
 @seen:
-    sec
+    assert_flag C, 1
     rts
 .endproc
 
@@ -627,7 +627,7 @@ CUBE_DELTA: .res 16
     beq @half
     bcs @quarter
     lda EDGE_SLOPE
-    clc
+    assert_flag C, 0
     adc #3
     sta EDGE_ADVANCE
     lda EDGE_SLOPE + 1
@@ -683,7 +683,7 @@ CUBE_DELTA: .res 16
     sbc EDGE_ADVANCE + 1
     sta EDGE_X + 1
     lda #0
-    sec
+    assert_flag C, 1
     sbc EDGE_SLOPE
     sta EDGE_SLOPE
     lda #0
@@ -694,7 +694,7 @@ CUBE_DELTA: .res 16
     ldx EDGE_START
 @row:
     lda EDGE_X
-    clc
+    assert_flag C, 0
     adc #128
     lda EDGE_X + 1
     adc #0
@@ -709,7 +709,7 @@ CUBE_DELTA: .res 16
 @found:
     sta CUBE_FOUND,x
     lda EDGE_X
-    clc
+    assert_flag C, 0
     adc EDGE_SLOPE
     sta EDGE_X
     lda EDGE_X + 1
@@ -784,7 +784,7 @@ CUBE_DELTA: .res 16
     lda CUBE_ROW
     and #3
     ora CUBE_TEMP
-    clc
+    assert_flag C, 0
     adc CUBE_PATTERN_BASE
     tax
     lda span_patterns,x
@@ -850,7 +850,7 @@ CUBE_DELTA: .res 16
     bne @alternating
 @solid:
     lda (CUBE_ROW_PTR),y
-    clc
+    assert_flag C, 0
     adc #2
     sta (CUBE_ROW_PTR),y
     iny
@@ -868,7 +868,7 @@ CUBE_DELTA: .res 16
     cpy SPAN_LAST
     bcs @done
     lda (CUBE_ROW_PTR),y
-    clc
+    assert_flag C, 0
     adc #1
     sta (CUBE_ROW_PTR),y
     iny
@@ -926,7 +926,7 @@ CUBE_DELTA: .res 16
     adc #3
     sta PACK_SPRITE
     lda CUBE_ROW_PTR
-    clc
+    assert_flag C, 0
     adc #24
     sta CUBE_ROW_PTR
     bcc @same_page

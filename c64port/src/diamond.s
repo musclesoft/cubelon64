@@ -122,7 +122,7 @@ DIAMOND_BUILD_STATE: .res 1
     lda BIT_REVERSE_TABLE,y
     sta SPIN_BLOCK
     txa
-    clc
+    assert_flag C, 0
     adc SPIN_MASK_OFFSET
     tay
     lda SPIN_BLOCK
@@ -131,7 +131,7 @@ DIAMOND_BUILD_STATE: .res 1
     dex
     bpl @mirror_byte
     lda SPIN_MASK_OFFSET
-    clc
+    assert_flag C, 0
     adc #TILE_ROW_BYTES
     sta SPIN_MASK_OFFSET
     cmp #HALF_TILE_BYTES
