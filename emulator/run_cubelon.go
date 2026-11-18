@@ -557,7 +557,7 @@ func main() {
 	logAYCommands := flag.String("log-ay-commands", "", "Log AY register writes to file (e.g. 'ay_commands.bin')")
 
 	maxFrames := flag.Int("max-frames", 9650, "Maximum frames to capture (default: 9650 = full CUBELON demo)")
-	dumpMemory := flag.Int("dump-memory", 0, "Dump full 64K memory at specified frame to memory_frameNNN.bin")
+	dumpMemory := flag.String("dump-memory", "", "Dump the full 64K memory and the 8 RAM banks at the specified frames (e.g. '4003' or '4003,4300') to memory_frameNNN.bin and memory_frameNNN_bankB.bin")
 	traceMusic := flag.String("trace-music", "", "Trace music player calls in frame range (e.g. '200-300')")
 	traceDecomp := flag.String("trace-decomp", "", "Trace memory writes to $C000-$CFFF for frame range (e.g. '160-162')")
 	dumpMusicBank := flag.Bool("dump-music-bank", false, "Dump music player state: active $C000 bank + per-pattern trace -> music_player_trace.txt + music_bank_frameNNN.bin")
@@ -579,6 +579,13 @@ func main() {
 	}
 
 	flag.Parse()
+
+	dumpMemoryFrames := map[int]bool{}
+	for _, field := range strings.Split(*dumpMemory, ",") {
+		if frame, err := strconv.Atoi(field); err == nil {
+			dumpMemoryFrames[frame] = true
+		}
+	}
 
 	// Handle C64 mode
 	profileFrames = *profile
@@ -2430,7 +2437,7 @@ func main() {
 		frameCount++
 
 		// Dump memory if requested
-		if *dumpMemory > 0 && frameCount == *dumpMemory {
+		if dumpMemoryFrames[frameCount] {
 			filename := fmt.Sprintf("memory_frame%d.bin", frameCount)
 			f, err := os.Create(filename)
 			if err == nil {
@@ -2439,6 +2446,12 @@ func main() {
 				}
 				f.Close()
 				fmt.Printf("\n💾 Dumped full 64K memory to %s\n", filename)
+			}
+			for bank := range 8 {
+				bankFilename := fmt.Sprintf("memory_frame%d_bank%d.bin", frameCount, bank)
+				if err := os.WriteFile(bankFilename, mem.Banks[bank][:], 0644); err != nil {
+					fmt.Printf("\n⚠️  Cannot write %s: %v\n", bankFilename, err)
+				}
 			}
 		}
 	}

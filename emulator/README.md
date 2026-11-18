@@ -27,6 +27,7 @@ go build -o run_cubelon run_cubelon.go assertions.go motion_analyzer.go
 ```
 
 The emulator automatically looks for `cubelon_final.tap` in:
+
 1. `../original/cubelon_final.tap`
 2. `./cubelon_final.tap`
 
@@ -63,6 +64,17 @@ A missing `frame_NNNNN_zx.png` means that frame is identical to the closest lowe
 file, not that it was skipped or lost. For example, there is no `frame_00780_zx.png` to
 `frame_00800_zx.png` because the screen stays unchanged after `frame_00779_zx.png`. All saved
 frames are cropped to 192×192 at x=32.
+
+### Dump Memory at Frames
+
+```bash
+# The 64K as the Z80 sees it and the eight RAM banks, at each listed frame (in the working directory)
+go run run_cubelon.go assertions.go motion_analyzer.go --no-frames --no-audio --dump-memory=3990,4003 --stop-at=4004
+# -> memory_frame4003.bin, memory_frame4003_bank0.bin ... memory_frame4003_bank7.bin
+```
+
+The frame number is the emulator's own count, which is one or two frames ahead of the demo frame of the saved PNGs
+(see `docs/ripple_scene.md`). Disassemble with `z80dasm -a -l -g 0x<start>` on a slice of a dump.
 
 ### Disable Audio (Moderate speedup)
 
@@ -105,20 +117,21 @@ matching rules. `make -C c64port validate` builds and runs it.
 
 Use these ranges with `--save-frames` to capture specific effects:
 
-| Part | Frames | Description |
-|------|--------|-------------|
-| E0 | 2-167 | Initialization |
-| E1 | 168-779 | Marching cubes (still of plain squares from 779, unchanged until 800) |
-| E2 | 801-819+ | Morph: squares become diamonds, then petals, then inverted grid (801-819 verified); geometric pattern continues to 1404 |
-| E3 | 1405-2304 | Grid pulse/rotation |
-| E4 | 2305-3999 | Pattern cycling |
-| E5 | 4000-7005 | Plasma & morphing |
-| E6 | 7006-7249 | Grid fade-out |
-| E7 | 7250-9420 | Credits text |
+| Part | Frames    | Description                                                                                                             |
+| ---- | --------- | ----------------------------------------------------------------------------------------------------------------------- |
+| E0   | 2-167     | Initialization                                                                                                          |
+| E1   | 168-779   | Marching cubes (still of plain squares from 779, unchanged until 800)                                                   |
+| E2   | 801-819+  | Morph: squares become diamonds, then petals, then inverted grid (801-819 verified); geometric pattern continues to 1404 |
+| E3   | 1405-2304 | Grid pulse/rotation                                                                                                     |
+| E4   | 2305-3999 | Pattern cycling                                                                                                         |
+| E5   | 4000-7005 | Plasma & morphing                                                                                                       |
+| E6   | 7006-7249 | Grid fade-out                                                                                                           |
+| E7   | 7250-9420 | Credits text                                                                                                            |
 
 The part boundaries other than E1/E2 are rough labels and have not been re-verified.
 
 Examples:
+
 ```bash
 # Morph scene (779 is the last still, 801 the first changed frame)
 go run run_cubelon.go assertions.go motion_analyzer.go --save-frames=779-819
@@ -138,23 +151,26 @@ go run run_cubelon.go assertions.go motion_analyzer.go --save-frames=4000-4050,5
 
 ## Performance
 
-| Mode | Speed | Use Case |
-|------|-------|----------|
-| Default | ~60-80 fps | Full demo capture with audio |
-| `--no-frames` | ~200-300 fps | Quick algorithm analysis |
+| Mode                     | Speed        | Use Case                       |
+| ------------------------ | ------------ | ------------------------------ |
+| Default                  | ~60-80 fps   | Full demo capture with audio   |
+| `--no-frames`            | ~200-300 fps | Quick algorithm analysis       |
 | `--no-frames --no-audio` | ~300-400 fps | Fastest, state inspection only |
-| `--save-frames=N` | ~100-150 fps | Selective capture |
+| `--save-frames=N`        | ~100-150 fps | Selective capture              |
 
 On a modern CPU:
+
 - Full demo (9,420 frames): ~2-3 minutes
 - Skip to frame 1000: ~5-10 seconds with `--no-frames --no-audio`
 
 **Threading:**
+
 - Frame saving uses a worker pool (128 workers) for massively parallel PNG encoding
 - Offloads I/O bottleneck from main emulation thread
 - Minimal memory overhead due to efficient job queue
 
 **Frame Diff Detection:**
+
 - Only saves frames that differ from the previous frame (pixel-by-pixel comparison of the full frame buffer before cropping)
 - Dramatically reduces file count for static or repeated frames
 - Makes analysis more efficient by filtering out duplicate frames
@@ -188,6 +204,7 @@ if demoFrame == 900 {
 ```
 
 Then run with `--stop-at` to stop right after:
+
 ```bash
 go run run_cubelon.go assertions.go motion_analyzer.go --no-frames --no-audio --stop-at=900
 ```
@@ -208,6 +225,7 @@ Demo frame counter: 0x8184 (16-bit, little-endian)
 ## Key Technical Details
 
 ### Frame Timing
+
 - 50Hz (70,908 T-states per frame on the 128K)
 - Frame counter at 0x8184 increments every frame, right after the AY music tick in the
   interrupt handler, so it equals the number of ticks played (the 0-based tick index plus 1)
@@ -218,33 +236,40 @@ Demo frame counter: 0x8184 (16-bit, little-endian)
 - Demo starts at frame 2 (frame 1 has tape loading artifacts)
 
 ### Memory Contention
+
 - Implemented for screen memory access (bank 5, 0x4000-0x7FFF)
 - Pattern: [6, 5, 4, 3, 2, 1, 0, 0] T-state delays per 8-pixel block
 - Active during visible scanlines (64-255), first 128 T-states
 
 ### Progressive Scanline Capture
+
 - Captures each scanline at correct moment during frame execution
 - Matches CRT beam position based on T-state count
 - Prevents screen tearing from "beam racing" effects
 
 ### Frame Cropping
+
 - All saved frames are cropped to 192×192 at offset (32, 0)
 - The change detection runs on the full frame buffer, before cropping
 
 ## Troubleshooting
 
 **Error: "stat run_cubelon.go: no such file or directory"**
+
 - Run from `emulator/` directory: `cd emulator && go run run_cubelon.go assertions.go motion_analyzer.go`
 
 **Frames are missing/incomplete**
+
 - Don't interrupt emulation - frame counter detection requires initial frames
 - Use `--stop-at` instead of Ctrl-C
 
 **Emulation is slow**
+
 - Use `--no-frames` for analysis
 - Use `--no-audio` if you don't need audio
 - Use `--save-frames` to save only what you need
 
 **Out of disk space**
+
 - 9,420 frames ≈ 50-100MB (depends on complexity)
 - Use selective saving: `--save-frames=779-819` for the morph scene only
