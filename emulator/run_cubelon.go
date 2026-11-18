@@ -3227,7 +3227,7 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 	}
 	var analyzers []OptimizationAnalyzer
 	if validate && metadata != nil {
-		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters), NewImmediateLoadAnalyzer(metadata.ImmediateLoads), NewRegisterTransferAnalyzer(metadata.RegisterTransfers))
+		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters), NewImmediateLoadAnalyzer(metadata.ImmediateLoads), NewRegisterTransferAnalyzer(metadata.RegisterTransfers), NewImmediateCompareAnalyzer(metadata.ImmediateCompares))
 	}
 
 	// Create frames directory
@@ -3342,6 +3342,11 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 				start := cpu.Cycles
 				cpu.IRQ()
 				if cpu.Cycles != start {
+					for _, analyzer := range analyzers {
+						if observer, ok := analyzer.(InterruptObserver); ok {
+							observer.Interrupted()
+						}
+					}
 					cpu.Cycles = vic.Retire(start, int(cpu.Cycles-start), c64.InterruptOpcode)
 					if profileThisFrame {
 						profiler.Add(cpu.PC, cpu.Cycles-start)

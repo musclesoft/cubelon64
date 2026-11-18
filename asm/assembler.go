@@ -27,6 +27,7 @@ type Assembler struct {
 	flagSetters       []SourceInstruction // every CLC, SEC, CLI and SEI with its source location
 	immediateLoads    []SourceInstruction // every LDA, LDX and LDY immediate with its source location
 	registerTransfers []SourceInstruction // every TAX, TAY, TXA and TYA with its source location
+	immediateCompares []SourceInstruction // every CMP, CPX and CPY immediate with its source location
 	files             []string            // list of files to assemble
 	inMacro           bool                // tracking if inside a .macro definition
 	macroName         string              // upper case name of the macro being defined
@@ -873,6 +874,9 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			if s.Mnemonic == "CLC" || s.Mnemonic == "SEC" || s.Mnemonic == "SEI" || s.Mnemonic == "CLI" {
 				a.flagSetters = append(a.flagSetters, a.sourceInstruction(path, s))
 			}
+			if s.AddressMode == Immediate && (s.Mnemonic == "CMP" || s.Mnemonic == "CPX" || s.Mnemonic == "CPY") {
+				a.immediateCompares = append(a.immediateCompares, a.sourceInstruction(path, s))
+			}
 			if s.Mnemonic == "TAX" || s.Mnemonic == "TAY" || s.Mnemonic == "TXA" || s.Mnemonic == "TYA" {
 				a.registerTransfers = append(a.registerTransfers, a.sourceInstruction(path, s))
 			}
@@ -1171,6 +1175,7 @@ func (a *Assembler) WriteMeta(path string) error {
 		"flag_setters":       a.flagSetters,
 		"immediate_loads":    a.immediateLoads,
 		"register_transfers": a.registerTransfers,
+		"immediate_compares": a.immediateCompares,
 		"symbols":            a.symbols,
 	}
 

@@ -39,6 +39,7 @@ type Metadata struct {
 	FlagSetters       []SourceInstruction
 	ImmediateLoads    []SourceInstruction
 	RegisterTransfers []SourceInstruction
+	ImmediateCompares []SourceInstruction
 	Symbols           map[string]int `json:"symbols"`
 }
 
@@ -71,6 +72,7 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 		FlagSetters       []SourceInstruction        `json:"flag_setters"`
 		ImmediateLoads    []SourceInstruction        `json:"immediate_loads"`
 		RegisterTransfers []SourceInstruction        `json:"register_transfers"`
+		ImmediateCompares []SourceInstruction        `json:"immediate_compares"`
 		Symbols           map[string]int             `json:"symbols"`
 	}
 	if err := json.Unmarshal(data, &rawMeta); err != nil {
@@ -83,6 +85,7 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 		FlagSetters:       rawMeta.FlagSetters,
 		ImmediateLoads:    rawMeta.ImmediateLoads,
 		RegisterTransfers: rawMeta.RegisterTransfers,
+		ImmediateCompares: rawMeta.ImmediateCompares,
 		Symbols:           rawMeta.Symbols,
 	}
 
@@ -402,6 +405,11 @@ func ReportOptimizationSuggestions(analyzers []OptimizationAnalyzer) {
 	}
 }
 
+// InterruptObserver is implemented by analyzers that need to know when the CPU takes an interrupt.
+type InterruptObserver interface {
+	Interrupted()
+}
+
 // SourceInstruction is an instruction of the program with its source location, from the .meta.json file.
 type SourceInstruction struct {
 	Address  uint16 `json:"address"`
@@ -680,6 +688,231 @@ func (a *RegisterTransferAnalyzer) suggestion(pc uint16) string {
 	}
 	target, source := registerNames[stats.effect.target], registerNames[stats.effect.source]
 	return fmt.Sprintf("%s: replace %s with assert_reg %s, %s (the registers held the same value in all %d executions; %s)", transfer.location(), transfer.Mnemonic, target, source, stats.executions, flags)
+}
+
+var immediateCompareRegisters = map[byte]int{
+	0xC0: registerY,
+	0xC9: registerA,
+	0xE0: registerX,
+}
+
+const (
+	allCompareFlags     = m6502.FlagN | m6502.FlagZ | m6502.FlagC
+	rtiOpcode           = 0x40
+	maxCompareLookahead = 64
+)
+
+var compareFlags = [...]byte{m6502.FlagN, m6502.FlagZ, m6502.FlagC}
+
+var compareFlagNames = [...]string{"N", "Z", "C"}
+
+// flagAccess returns the flags among N, Z and C that the instruction reads and the ones it writes.
+func flagAccess(opcode byte) (reads, writes byte) {
+	switch opcode {
+	case 0x00, 0x08:
+		return allCompareFlags, 0
+	case 0x18, 0x38:
+		return 0, m6502.FlagC
+	case 0x28, rtiOpcode:
+		return 0, allCompareFlags
+	case 0x88, 0x8A, 0x98, 0xA8, 0xAA, 0xBA, 0xC8, 0xCA, 0xE8, 0x68:
+		return 0, m6502.FlagN | m6502.FlagZ
+	case 0x9A, 0xEA:
+		return 0, 0
+	}
+	group, mode, operation := opcode&3, opcode>>2&7, opcode>>5
+	switch {
+	case opcode&0x1F == 0x10:
+		switch operation {
+		case 0:
+			return m6502.FlagN, 0
+		case 1:
+			return m6502.FlagN, 0
+		case 4, 5:
+			return m6502.FlagC, 0
+		case 6, 7:
+			return m6502.FlagZ, 0
+		}
+		return 0, 0
+	case group == 1:
+		switch operation {
+		case 3, 7:
+			return m6502.FlagC, allCompareFlags
+		case 4:
+			return 0, 0
+		case 6:
+			return 0, allCompareFlags
+		}
+		return 0, m6502.FlagN | m6502.FlagZ
+	case group == 2:
+		switch operation {
+		case 0, 2:
+			return 0, allCompareFlags
+		case 1, 3:
+			return m6502.FlagC, allCompareFlags
+		case 5, 6, 7:
+			return 0, m6502.FlagN | m6502.FlagZ
+		}
+		return 0, 0
+	case group == 0:
+		switch {
+		case operation == 1 && (mode == 1 || mode == 3):
+			return 0, m6502.FlagN | m6502.FlagZ
+		case operation == 5:
+			return 0, m6502.FlagN | m6502.FlagZ
+		case operation == 6 || operation == 7:
+			return 0, allCompareFlags
+		}
+	}
+	return 0, 0
+}
+
+type immediateCompareStats struct {
+	executions int
+	read       [len(compareFlags)]int
+	wrong      [len(compareFlags)]int
+	seen       [len(compareFlags)]byte
+}
+
+type pendingCompare struct {
+	stats      *immediateCompareStats
+	before     byte
+	result     byte
+	unresolved byte
+	lookahead  int
+}
+
+// ImmediateCompareAnalyzer follows every executed CMP, CPX and CPY immediate to the instructions that
+// read the flags it set, and suggests removing those whose flags that are read already held its
+// result in all executions. A compare whose read flags never varied is left out: a branch that always
+// goes one way is not a redundant compare. Interrupt handlers are followed apart from the code they
+// interrupt.
+type ImmediateCompareAnalyzer struct {
+	compares map[uint16]SourceInstruction
+	stats    map[uint16]*immediateCompareStats
+	pending  *pendingCompare
+	saved    []*pendingCompare
+}
+
+func NewImmediateCompareAnalyzer(compares []SourceInstruction) *ImmediateCompareAnalyzer {
+	return &ImmediateCompareAnalyzer{
+		compares: indexByAddress(compares),
+		stats:    make(map[uint16]*immediateCompareStats),
+	}
+}
+
+// Interrupted is called when the CPU takes an interrupt.
+func (a *ImmediateCompareAnalyzer) Interrupted() {
+	a.saved = append(a.saved, a.pending)
+	a.pending = nil
+}
+
+func (a *ImmediateCompareAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
+	reads, writes := flagAccess(opcode)
+	a.follow(reads, writes)
+	if opcode == rtiOpcode && len(a.saved) > 0 {
+		a.pending = a.saved[len(a.saved)-1]
+		a.saved = a.saved[:len(a.saved)-1]
+		return
+	}
+	if register, isCompare := immediateCompareRegisters[opcode]; isCompare {
+		a.start(cpu, register)
+	}
+}
+
+func (a *ImmediateCompareAnalyzer) follow(reads, writes byte) {
+	pending := a.pending
+	if pending == nil {
+		return
+	}
+	pending.lookahead++
+	if pending.lookahead > maxCompareLookahead {
+		reads = pending.unresolved
+		writes = pending.unresolved
+	}
+	for i, flag := range compareFlags {
+		if pending.unresolved&flag == 0 || reads&flag == 0 {
+			continue
+		}
+		result := pending.result & flag
+		pending.stats.read[i]++
+		if pending.before&flag != result {
+			pending.stats.wrong[i]++
+		}
+		pending.stats.seen[i] |= 1 << min(result, 1)
+	}
+	pending.unresolved &^= reads | writes
+	if pending.unresolved == 0 {
+		a.pending = nil
+	}
+}
+
+func (a *ImmediateCompareAnalyzer) start(cpu *m6502.CPU, register int) {
+	stats, ok := a.stats[cpu.PC]
+	if !ok {
+		stats = &immediateCompareStats{}
+		a.stats[cpu.PC] = stats
+	}
+	stats.executions++
+	value := cpu.Mem.Read(cpu.PC + 1)
+	registerValue := registerOf(cpu, register)
+	difference := registerValue - value
+	result := difference & m6502.FlagN
+	if difference == 0 {
+		result |= m6502.FlagZ
+	}
+	if registerValue >= value {
+		result |= m6502.FlagC
+	}
+	a.pending = &pendingCompare{
+		stats:      stats,
+		before:     cpu.P & allCompareFlags,
+		result:     result,
+		unresolved: allCompareFlags,
+	}
+}
+
+func (a *ImmediateCompareAnalyzer) Suggestions() []string {
+	addresses := sortedAddresses(a.stats, func(stats *immediateCompareStats) bool { return stats.removable() })
+	suggestions := make([]string, len(addresses))
+	for i, pc := range addresses {
+		suggestions[i] = a.suggestion(pc)
+	}
+	return suggestions
+}
+
+func (stats *immediateCompareStats) removable() bool {
+	informative := false
+	for i := range compareFlags {
+		if stats.wrong[i] > 0 {
+			return false
+		}
+		informative = informative || stats.seen[i] == 3
+	}
+	return informative || stats.readFlags() == ""
+}
+
+func (stats *immediateCompareStats) readFlags() string {
+	var names []string
+	for i, name := range compareFlagNames {
+		if stats.read[i] > 0 {
+			names = append(names, name)
+		}
+	}
+	return strings.Join(names, "")
+}
+
+func (a *ImmediateCompareAnalyzer) suggestion(pc uint16) string {
+	stats := a.stats[pc]
+	compare, known := a.compares[pc]
+	if !known {
+		return fmt.Sprintf("$%04X: immediate compare without a source location in the metadata never changed the flags it sets (%d executions)", pc, stats.executions)
+	}
+	read := "no flag is read afterwards"
+	if flags := stats.readFlags(); flags != "" {
+		read = fmt.Sprintf("the flags read afterwards (%s) already held its result", flags)
+	}
+	return fmt.Sprintf("%s: remove %s %s (%s in all %d executions)", compare.location(), compare.Mnemonic, compare.Operand, read, stats.executions)
 }
 
 func loadFlags(value byte) byte {
