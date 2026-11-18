@@ -5,7 +5,7 @@ Port of the CUBELON ZX Spectrum 128K demo to the Commodore 64.
 ## Validate After Every Change (humans and AI agents)
 
 `make -C c64port` only assembles (about 0.1 s). **After every change to the C64 sources,
-the emulator or the music, run `make -C c64port validate`** (about 2 s) and do not report a change
+the emulator or the music, run `make -C c64port validate`** (about 15 s) and do not report a change
 as done unless it passes. It assembles, then:
 
 1. runs the assertions (`assert_if` lines compare memory with `proto/golden/*.bin` at given frames);
@@ -302,7 +302,7 @@ make -C c64port run
 
 `make -C c64port` only builds the PRG (about 0.1 s). After changes, run `make -C c64port validate`:
 it builds, then runs the assertions and the comparison with the saved ZX frames (see
-[Verifying Sync](#verifying-sync)), about 2 s.
+[Verifying Sync](#verifying-sync)), about 15 s.
 
 Running the emulator directly:
 

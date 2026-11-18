@@ -41,7 +41,7 @@ func RenderScreen(mem *Memory) *image.RGBA {
 		borderCol := C64Palette[vic.Registers[VIC_BORDER_COL]&0x0F]
 		for y := 0; y < 200; y++ {
 			for x := 0; x < 320; x++ {
-				fullImg.Set(x, y, color.RGBA{borderCol.R, borderCol.G, borderCol.B, 255})
+				fullImg.SetRGBA(x, y, color.RGBA{borderCol.R, borderCol.G, borderCol.B, 255})
 			}
 		}
 	} else if vic.IsBitmapMode() {
@@ -65,7 +65,7 @@ func RenderScreen(mem *Memory) *image.RGBA {
 
 	for y := 0; y < cropHeight; y++ {
 		for x := 0; x < cropWidth; x++ {
-			croppedImg.Set(x, y, fullImg.At(cropX+x, cropY+y))
+			croppedImg.SetRGBA(x, y, fullImg.RGBAAt(cropX+x, cropY+y))
 		}
 	}
 
@@ -97,7 +97,7 @@ func renderCharacterMode(img *image.RGBA, vic *VIC) {
 						pixelColor = color.RGBA{bgColor.R, bgColor.G, bgColor.B, 255}
 					}
 
-					img.Set(x, y, pixelColor)
+					img.SetRGBA(x, y, pixelColor)
 				}
 			}
 		}
@@ -148,8 +148,8 @@ func renderBitmapMode(img *image.RGBA, mem *Memory, vic *VIC) {
 						}
 
 						// Each pixel is 2 pixels wide in multicolor mode
-						img.Set(x, y, pixelColor)
-						img.Set(x+1, y, pixelColor)
+						img.SetRGBA(x, y, pixelColor)
+						img.SetRGBA(x+1, y, pixelColor)
 					}
 				} else {
 					// Hires bitmap: 320x200, 2 colors per 8x8 cell
@@ -164,7 +164,7 @@ func renderBitmapMode(img *image.RGBA, mem *Memory, vic *VIC) {
 							pixelColor = color.RGBA{bgColor.R, bgColor.G, bgColor.B, 255}
 						}
 
-						img.Set(x, y, pixelColor)
+						img.SetRGBA(x, y, pixelColor)
 					}
 				}
 			}
@@ -187,14 +187,16 @@ func scrollDown(img *image.RGBA, dy int, backgroundColor byte) *image.RGBA {
 
 	background := C64Palette[backgroundColor]
 	shifted := image.NewRGBA(img.Bounds())
+	rowBytes := 320 * 4
 	for y := 0; y < 200; y++ {
-		for x := 0; x < 320; x++ {
-			sourceY := y - dy
-			if sourceY >= 0 && sourceY < 200 {
-				shifted.Set(x, y, img.At(x, sourceY))
-			} else {
-				shifted.Set(x, y, color.RGBA{background.R, background.G, background.B, 255})
-			}
+		target := shifted.Pix[y*shifted.Stride : y*shifted.Stride+rowBytes]
+		sourceY := y - dy
+		if sourceY >= 0 && sourceY < 200 {
+			copy(target, img.Pix[sourceY*img.Stride:sourceY*img.Stride+rowBytes])
+			continue
+		}
+		for x := 0; x < rowBytes; x += 4 {
+			target[x], target[x+1], target[x+2], target[x+3] = background.R, background.G, background.B, 255
 		}
 	}
 	return shifted
@@ -243,12 +245,12 @@ func renderSpriteLine(img *image.RGBA, state *LineState, y int) {
 					continue
 				}
 				if behindForeground {
-					r, g, b, _ := img.At(x, y).RGBA()
+					r, g, b, _ := img.RGBAAt(x, y).RGBA()
 					if uint8(r>>8) != bgColor.R || uint8(g>>8) != bgColor.G || uint8(b>>8) != bgColor.B {
 						continue
 					}
 				}
-				img.Set(x, y, color.RGBA{spriteColor.R, spriteColor.G, spriteColor.B, 255})
+				img.SetRGBA(x, y, color.RGBA{spriteColor.R, spriteColor.G, spriteColor.B, 255})
 			}
 		}
 	}

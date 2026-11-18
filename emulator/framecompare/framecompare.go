@@ -290,6 +290,9 @@ func (validator *Validator) Verify() {
 }
 
 func (validator *Validator) loadZX(frame int) (*image.Gray, bool, error) {
+	if !validator.hasZXFrame(frame) {
+		return nil, false, nil
+	}
 	path := filepath.Join(validator.dir, fmt.Sprintf("frame_%05d_zx.png", frame))
 	file, err := os.Open(path)
 	if os.IsNotExist(err) {
