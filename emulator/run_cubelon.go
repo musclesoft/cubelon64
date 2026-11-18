@@ -3388,9 +3388,6 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 				frameCount, maxFrames, cpu.PC, mem.RAM[0x0210])
 		}
 
-		if validate && assertChecker.AllPassed() && frameValidator.Failed() {
-			break
-		}
 	}
 
 	fmt.Printf("\n✅ C64 emulation complete - %d PAL frames, %d renders\n", frameCount, renderCount)
