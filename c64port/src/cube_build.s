@@ -94,7 +94,7 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     lda CUBE_OUT + 1
     sta CUBE_IMAGE_HIGH,y
     lda CUBE_OUT
-    clc
+    assert_flag C, 0
     adc #CUBE_IMAGE_SIZE
     sta CUBE_OUT
     bcc @next
@@ -155,7 +155,7 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     dey
     bpl @byte
     lda CUBE_MOVE_DST
-    clc
+    assert_flag C, 0
     adc #CUBE_IMAGE_SIZE
     sta CUBE_MOVE_DST
     bcc @moved
