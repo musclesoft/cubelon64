@@ -18,7 +18,7 @@ clean:
 	rm -rf $(BUILD_DIR)
 
 
-validate: all
+validate: all ca65
 	go run -C ../emulator run_cubelon.go assertions.go motion_analyzer.go -validate ../c64port/$(BUILD_DIR)/$(TARGET).prg
 
 run: all
