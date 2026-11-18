@@ -202,7 +202,7 @@ corner_y_word:
 ; Writes MORPH_FOLDED: per row the petal row, rotated left 4 pixels with wrap,
 ; combined with its mirror image. A mask bit is set where every part is set.
 .proc fold_petal
-    lda #0
+    assert_reg A, #0
     sta MORPH_ROW_INDEX
     sta MORPH_ROW_OFFSET
 @row:

@@ -402,7 +402,7 @@ func ReportOptimizationSuggestions(analyzers []OptimizationAnalyzer) {
 		fmt.Printf("\nOptimization suggestions: none\n")
 		return
 	}
-	fmt.Printf("\nOptimization suggestions: %d\n", len(suggestions))
+	fmt.Printf("\nOptimization suggestions: %d (apply them: each replacement is an assertion that fails validate when what the run showed stops holding)\n", len(suggestions))
 	for _, suggestion := range suggestions {
 		fmt.Printf("  %s\n", suggestion)
 	}
@@ -515,9 +515,8 @@ func (a *FlagSetterAnalyzer) suggestion(pc uint16) string {
 }
 
 type immediateLoadStats struct {
-	executions   int
-	redundant    int
-	flagsChanged int
+	executions int
+	redundant  int
 }
 
 // ImmediateLoadAnalyzer counts for every executed LDA, LDX and LDY immediate how often the register
@@ -592,9 +591,6 @@ func (a *ImmediateLoadAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
 		return
 	}
 	stats.redundant++
-	if cpu.P&(m6502.FlagN|m6502.FlagZ) != loadFlags(value) {
-		stats.flagsChanged++
-	}
 }
 
 type registerTransferEffect struct {
@@ -622,10 +618,9 @@ func registerOf(cpu *m6502.CPU, register int) byte {
 }
 
 type registerTransferStats struct {
-	effect       registerTransferEffect
-	executions   int
-	redundant    int
-	flagsChanged int
+	effect     registerTransferEffect
+	executions int
+	redundant  int
 }
 
 // RegisterTransferAnalyzer counts for every executed TAX, TAY, TXA and TYA how often the target
@@ -665,9 +660,6 @@ func (a *RegisterTransferAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
 		return
 	}
 	stats.redundant++
-	if cpu.P&(m6502.FlagN|m6502.FlagZ) != loadFlags(value) {
-		stats.flagsChanged++
-	}
 }
 
 func (a *RegisterTransferAnalyzer) Suggestions() []string {
@@ -685,12 +677,8 @@ func (a *RegisterTransferAnalyzer) suggestion(pc uint16) string {
 	if !known {
 		return fmt.Sprintf("$%04X: register transfer without a source location in the metadata never changed its register (%d executions)", pc, stats.executions)
 	}
-	flags := "N and Z unchanged too"
-	if stats.flagsChanged > 0 {
-		flags = fmt.Sprintf("N or Z differed in %d executions: keep the transfer if they are read", stats.flagsChanged)
-	}
 	target, source := registerNames[stats.effect.target], registerNames[stats.effect.source]
-	return fmt.Sprintf("%s: replace %s with assert_reg %s, %s (the registers held the same value in all %d executions; %s)", transfer.location(), transfer.Mnemonic, target, source, stats.executions, flags)
+	return fmt.Sprintf("%s: replace %s with assert_reg %s, %s (the registers held the same value in all %d executions)", transfer.location(), transfer.Mnemonic, target, source, stats.executions)
 }
 
 var immediateCompareRegisters = map[byte]int{
@@ -977,14 +965,6 @@ func (a *BranchAnalyzer) suggestion(pc uint16) string {
 	return fmt.Sprintf("%s: remove %s %s (never taken in %d executions)", branch.location(), branch.Mnemonic, branch.Operand, executions)
 }
 
-func loadFlags(value byte) byte {
-	flags := value & m6502.FlagN
-	if value == 0 {
-		flags |= m6502.FlagZ
-	}
-	return flags
-}
-
 func (a *ImmediateLoadAnalyzer) Suggestions() []string {
 	addresses := sortedAddresses(a.stats, func(stats *immediateLoadStats) bool { return stats.redundant == stats.executions })
 	suggestions := make([]string, len(addresses))
@@ -1000,10 +980,6 @@ func (a *ImmediateLoadAnalyzer) suggestion(pc uint16) string {
 	if !known {
 		return fmt.Sprintf("$%04X: immediate load without a source location in the metadata never changed its register (%d executions)", pc, stats.executions)
 	}
-	flags := "N and Z unchanged too"
-	if stats.flagsChanged > 0 {
-		flags = fmt.Sprintf("N or Z differed in %d executions: keep the load if they are read", stats.flagsChanged)
-	}
 	register := strings.TrimPrefix(load.Mnemonic, "LD")
-	return fmt.Sprintf("%s: replace %s %s with assert_reg %s, %s (register held the value in all %d executions; %s)", load.location(), load.Mnemonic, load.Operand, register, load.Operand, stats.executions, flags)
+	return fmt.Sprintf("%s: replace %s %s with assert_reg %s, %s (register held the value in all %d executions)", load.location(), load.Mnemonic, load.Operand, register, load.Operand, stats.executions)
 }
