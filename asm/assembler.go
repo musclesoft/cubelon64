@@ -24,7 +24,7 @@ type Assembler struct {
 	procDepth      int    // open .proc scopes: their plain labels leave the local label scope alone
 	processed      map[string]bool
 	assertions     []Assertion         // assertions with their trigger addresses
-	flagSetters    []SourceInstruction // every SEI and CLI with its source location
+	flagSetters    []SourceInstruction // every CLC, SEC, CLI and SEI with its source location
 	immediateLoads []SourceInstruction // every LDA, LDX and LDY immediate with its source location
 	files          []string            // list of files to assemble
 	inMacro        bool                // tracking if inside a .macro definition
@@ -868,7 +868,7 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			if err := a.countdown.instruction(s, target, a.evalExpr); err != nil {
 				return err
 			}
-			if s.Mnemonic == "SEI" || s.Mnemonic == "CLI" {
+			if s.Mnemonic == "CLC" || s.Mnemonic == "SEC" || s.Mnemonic == "SEI" || s.Mnemonic == "CLI" {
 				a.flagSetters = append(a.flagSetters, a.sourceInstruction(path, s))
 			}
 			if s.AddressMode == Immediate && (s.Mnemonic == "LDA" || s.Mnemonic == "LDX" || s.Mnemonic == "LDY") {

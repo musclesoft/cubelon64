@@ -419,18 +419,27 @@ func sortedAddresses[Stats any](stats map[uint16]*Stats, selected func(*Stats) b
 	return addresses
 }
 
-const (
-	cliOpcode = 0x58
-	seiOpcode = 0x78
-)
+type flagSetterEffect struct {
+	flagMask byte
+	flagName string
+	value    int
+}
+
+var flagSetterEffects = map[byte]flagSetterEffect{
+	0x18: {m6502.FlagC, "C", 0},
+	0x38: {m6502.FlagC, "C", 1},
+	0x58: {m6502.FlagI, "I", 0},
+	0x78: {m6502.FlagI, "I", 1},
+}
 
 type flagSetterStats struct {
+	effect     flagSetterEffect
 	executions int
 	redundant  int
 }
 
-// FlagSetterAnalyzer counts for every executed SEI and CLI how often it found the I flag already
-// in the state it sets, and suggests assert_flag for those that never changed it.
+// FlagSetterAnalyzer counts for every executed CLC, SEC, CLI and SEI how often it found its flag
+// already in the state it sets, and suggests assert_flag for those that never changed it.
 type FlagSetterAnalyzer struct {
 	setters map[uint16]SourceInstruction
 	stats   map[uint16]*flagSetterStats
@@ -444,17 +453,18 @@ func NewFlagSetterAnalyzer(setters []SourceInstruction) *FlagSetterAnalyzer {
 }
 
 func (a *FlagSetterAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
-	if opcode != seiOpcode && opcode != cliOpcode {
+	effect, isSetter := flagSetterEffects[opcode]
+	if !isSetter {
 		return
 	}
 	stats, ok := a.stats[cpu.PC]
 	if !ok {
-		stats = &flagSetterStats{}
+		stats = &flagSetterStats{effect: effect}
 		a.stats[cpu.PC] = stats
 	}
 	stats.executions++
-	interruptsDisabled := cpu.P&m6502.FlagI != 0
-	if interruptsDisabled == (opcode == seiOpcode) {
+	flagSet := cpu.P&effect.flagMask != 0
+	if flagSet == (effect.value == 1) {
 		stats.redundant++
 	}
 }
@@ -469,16 +479,13 @@ func (a *FlagSetterAnalyzer) Suggestions() []string {
 }
 
 func (a *FlagSetterAnalyzer) suggestion(pc uint16) string {
-	executions := a.stats[pc].executions
+	stats := a.stats[pc]
 	setter, known := a.setters[pc]
 	if !known {
-		return fmt.Sprintf("$%04X: SEI/CLI without a source location in the metadata never changed the I flag (%d executions)", pc, executions)
+		return fmt.Sprintf("$%04X: CLC/SEC/CLI/SEI without a source location in the metadata never changed its flag (%d executions)", pc, stats.executions)
 	}
-	value := 0
-	if setter.Mnemonic == "SEI" {
-		value = 1
-	}
-	return fmt.Sprintf("%s: replace %s with assert_flag I, %d (never changed the I flag in %d executions)", setter.location(), setter.Mnemonic, value, executions)
+	effect := stats.effect
+	return fmt.Sprintf("%s: replace %s with assert_flag %s, %d (never changed the %s flag in %d executions)", setter.location(), setter.Mnemonic, effect.flagName, effect.value, effect.flagName, stats.executions)
 }
 
 type immediateLoadStats struct {
