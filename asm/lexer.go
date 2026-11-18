@@ -18,23 +18,23 @@ const (
 	COMMENT
 
 	// Identifiers and literals
-	IDENT     // label, instruction, symbol
-	NUMBER    // decimal or hex number
-	STRING    // quoted string
+	IDENT  // label, instruction, symbol
+	NUMBER // decimal or hex number
+	STRING // quoted string
 
 	// Operators
-	COLON     // :
-	COMMA     // ,
-	HASH      // #
-	LPAREN    // (
-	RPAREN    // )
-	PLUS      // +
-	MINUS     // -
-	STAR      // *
-	SLASH     // /
-	EQUALS    // =
-	LOBYTE    // < (low-byte extraction)
-	HIBYTE    // > (high-byte extraction)
+	COLON  // :
+	COMMA  // ,
+	HASH   // #
+	LPAREN // (
+	RPAREN // )
+	PLUS   // +
+	MINUS  // -
+	STAR   // *
+	SLASH  // /
+	EQUALS // =
+	LOBYTE // < (low-byte extraction)
+	HIBYTE // > (high-byte extraction)
 
 	// Directives (start with .)
 	DIRECTIVE // .include, .import, .export, .segment, .byte, .word
