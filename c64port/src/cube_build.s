@@ -2,7 +2,7 @@
 ;
 ; The loop of the cube scene shows 110 images and their turned copies (see cube_render.s). The
 ; job renders them whenever it has nothing else to do, in the order the scene needs them: image 0, the
-; square the scene starts with, then image 2 up to 109, then 1. A rendering takes about 3 frames of idle time, and
+; square the scene starts with, then image 1 up to 109. A rendering takes about 3 frames of idle time, and
 ; the job is busy with the other scenes' builds until the cube scene, so they are built long before it, where
 ; nothing else needs the memory until it:
 ;   CUBE_HIGH_IMAGES     the free RAM under the KERNAL
@@ -87,7 +87,7 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     sta CUBE_OUT + 1
     inc CUBE_AREA
 @area_kept:
-    jsr slot_image
+    txa
     tay
     lda CUBE_OUT
     sta CUBE_IMAGE_LOW,y
@@ -106,27 +106,12 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     rts
 .endproc
 
-; ─── The image the build slot X holds: 0, then 2-109, then 1 ─────────────────
-.proc slot_image
-    txa
-    beq @square
-    cmp #CUBE_IMAGES - 1
-    bcs @last
-    assert_flag C, 0
-    adc #1
-    rts
-@last:
-    lda #1
-@square:
-    rts
-.endproc
-
 ; ─── Render the next image ───────────────────────────────────────────────────
 .proc cube_build_next
     ldx CUBE_BUILT
     cpx #CUBE_IMAGES
     bcs @done
-    jsr slot_image
+    txa
     tay
     lda CUBE_IMAGE_LOW,y
     sta CUBE_OUT
@@ -152,8 +137,6 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
     bcs @done
     assert_flag C, 0
     adc #CUBE_MOVE_FIRST_SLOT
-    tax
-    jsr slot_image
     tay
     lda CUBE_IMAGE_LOW,y
     sta CUBE_SHOW_SRC

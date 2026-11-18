@@ -52,7 +52,7 @@ func cubeCroppedRowsAreBlack(levels cubeLevels) bool {
 	return true
 }
 
-func writeCubeImages(stored *[cubeStoredStates]cubeRecord) {
+func writeCubeImages(stored *[cubeStoredFrames]cubeRecord) {
 	var images []byte
 	cropped := true
 	for frame := 0; frame < 2*cubeLoopStates; frame++ {

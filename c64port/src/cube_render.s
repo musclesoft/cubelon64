@@ -1,7 +1,7 @@
 ; cube_render.s - Renders one image of the rotating cube
 ;
-; The corners of the cube on the screen come from cube_data.inc, 8 vertices in 1/8 pixel per state; the
-; frame between two states is the mean of both. Every face the corners show counterclockwise (clockwise
+; The corners of the cube on the screen come from cube_data.inc, 8 vertices in 1/8 pixel per frame, each
+; straight from the rotation at that frame's time. Every face the corners show counterclockwise (clockwise
 ; for the faces at -1) is drawn with slope edges into one span per row of the 48x48 subpixel grid,
 ; and the subpixels its pattern draws are added per pixel (see proto/cube_render.go, which this follows
 ; step by step). A pixel with 3 or more subpixels is light grey, 1 or 2 dark grey, none black. The image
@@ -131,41 +131,23 @@ CUBE_DELTA: .res 16
     jmp pack_image
 .endproc
 
-; ─── The corners of frame A: a state's, or the mean of two states' ───────────
-; The states are walked in the order the build renders them: the state and its difference to the next
-; start over for the first two images and advance with the changes of the difference on every even frame.
+; ─── The corners of frame A, straight from the table ─────────────────────────
+; The frames are walked in the order the build renders them: the first frame and its difference to
+; the next start over for image 0 and advance with the changes of the difference on every further frame.
 .proc load_vertices
-    pha
-    cmp #2
+    cmp #1
     bcs @running
     jsr start_state
-    jmp @frame
+    jmp @copy_all
 @running:
-    and #1
-    bne @frame
     jsr advance_state
-@frame:
-    pla
-    lsr
+@copy_all:
     ldy #15
-    bcs @mean
 @copy:
     lda CUBE_STATE,y
     sta CUBE_VERTICES,y
     dey
     bpl @copy
-    rts
-@mean:
-    lda CUBE_DELTA,y
-    clc
-    adc #1
-    cmp #$80
-    ror
-    clc
-    adc CUBE_STATE,y
-    sta CUBE_VERTICES,y
-    dey
-    bpl @mean
     rts
 .endproc
 
