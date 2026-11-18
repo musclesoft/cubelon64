@@ -722,8 +722,7 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
     bne @stream_byte
     inc ZP_STREAM+1,x
 @stream_byte:
-    cmp #$EE
-    bcs @s_rest             ; b >= 0xEE → rest
+    bcs @s_rest             ; b >= 0xEE → rest: C is still that of cmp #MUSIC_END, and b is not MUSIC_END
     cmp #MUSIC_BLOCK_COUNT
     bcs @s_note             ; b >= blockCount → direct note (pid = b - blockCount)
 

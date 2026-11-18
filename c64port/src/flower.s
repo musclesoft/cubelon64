@@ -1003,8 +1003,7 @@ flower_arrays_high:
 
     lda FLOWER_SHEAR
     ldx #0
-    cmp #$80
-    bcc @shear_magnitude
+    bcc @shear_magnitude    ; C is the sign of the shear: the last bit shifted out of its sign extension
     eor #$FF
     clc
     adc #1
@@ -1777,8 +1776,7 @@ flower_arrays_high:
 @next:
     inc FLOWER_TURN
     lda FLOWER_TURN
-    cmp #FLOWER_SQUARE_PAIR
-    bcc @mirror
+    bcc @mirror             ; C is what flower_mirror_pair_from leaves: clear until the turn reaches FLOWER_SQUARE_PAIR
     assert_if FLOWER_TURN, 9, FLOWER_MIRRORED_IMAGES, "../proto/golden/flower_mirrored_images.bin", 2592
     assert_if FLOWER_TURN, 9, FLOWER_ODD_MIRRORED_IMAGES, "../proto/golden/flower_odd_mirrored_images.bin", 2304
     rts
@@ -2097,8 +2095,7 @@ flower_arrays_high:
 .segment "FLOWER42"
 
 .proc flower_march_base
-    cpx #0
-    bne @between
+    bne @between            ; Z is still that of the caller's load of X
     ldx #<FLOWER_MARCH_IMAGES
     ldy #>FLOWER_MARCH_IMAGES
     rts
