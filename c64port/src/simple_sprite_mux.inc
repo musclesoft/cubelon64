@@ -2,6 +2,7 @@
 ; IRQ handler (the module's variables and tables and the constants of square_sprite_mux.inc are
 ; shared through the single assembly unit)
 
+SIMPLE_FIRST_Y = SPRITE_Y + 1   ; The Y of the sprites in band 0: the tile rows 1-21 are the sprite's rows 0-20
 SIMPLE_IRQ_OFFSET = 21          ; The band's interrupt line relative to its sprite Y: the sprite's last line
 
 ; Raster interrupt of one band: moves the sprites to the next band, points them at its tiles and
@@ -44,7 +45,9 @@ SIMPLE_IRQ_OFFSET = 21          ; The band's interrupt line relative to its spri
     sta POINTERS_A+7
     write_ctrl_ch0
 
-    lda simple_irq_line,x
+    lda simple_band_y,x
+    clc
+    adc #SIMPLE_IRQ_OFFSET
     sta VIC_RASTER
     lda #1
     sta VIC_IRQ_STATUS

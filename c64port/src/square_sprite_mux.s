@@ -79,13 +79,28 @@ sprite_pointers_reset:
     bpl @pointers
     rts
 
-; Installs the raster interrupt chain. Sprites must already be at band 0 with
-; X positions set and Y expansion off. The caller installs the IRQ handler and
+; Puts all sprites at the Y position A.
+; Modifies: X
+.export sprite_set_y
+sprite_set_y:
+    ldx #14
+@sprite_y:
+    sta VIC_SPR0_Y,x
+    dex
+    dex
+    bpl @sprite_y
+    rts
+
+; Installs the raster interrupt chain and puts the sprites at band 0. Their X positions
+; must already be set and Y expansion off. The caller installs the IRQ handler and
 ; enables interrupts.
 ; Modifies: A, X
 .export sprite_multiplex_init
 sprite_multiplex_init:
     jsr sprite_pointers_reset
+
+    lda #SPRITE_Y
+    jsr sprite_set_y
 
     lda #FIRST_MEMPTR
     sta VIC_MEMPTR

@@ -31,13 +31,13 @@ CHARSET_REVERSE_COL2 = CHARSET+24  ; Row+24 (bit-reversed to left position)
 
 ; Sprite column destinations (3 bytes per row)
 ; Sprites use indexed addressing: SPRITE_COL0,x where x = row offset
-SPRITE_COL0 = SPRITE+3             ; Normal column 0
-SPRITE_COL1 = SPRITE+4             ; Normal column 1
-SPRITE_COL2 = SPRITE+5             ; Normal column 2
+SPRITE_COL0 = SPRITE+0             ; Normal column 0
+SPRITE_COL1 = SPRITE+1             ; Normal column 1
+SPRITE_COL2 = SPRITE+2             ; Normal column 2
 
-SPRITE_REVERSE_COL0 = SPRITE_REVERSE+3  ; Reversed column 0
-SPRITE_REVERSE_COL1 = SPRITE_REVERSE+4  ; Reversed column 1
-SPRITE_REVERSE_COL2 = SPRITE_REVERSE+5  ; Reversed column 2
+SPRITE_REVERSE_COL0 = SPRITE_REVERSE+0  ; Reversed column 0
+SPRITE_REVERSE_COL1 = SPRITE_REVERSE+1  ; Reversed column 1
+SPRITE_REVERSE_COL2 = SPRITE_REVERSE+2  ; Reversed column 2
 
 .segment "ZEROPAGE"
 

@@ -13,7 +13,7 @@ const (
 	cubeShowRings      = 4
 	cubeShowSlots      = 32
 	cubeShowCharsBytes = 50
-	cubeShowSpriteRow  = 9
+	cubeShowSpriteRow  = 6
 )
 
 var cubeShowPieceOffsets = [3]int{0, 16, 34}

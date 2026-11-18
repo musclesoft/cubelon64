@@ -19,7 +19,6 @@
 .import job_main: absolute
 .import spin_step: absolute
 .import spin_step_mirrored: absolute
-.import keep_squares: absolute
 .import checker_step: absolute
 .import diamond_step: absolute
 .import drift_step: absolute
@@ -127,87 +126,87 @@ frame_body:
     jsr copy_frame_to_charset
     ; Assertions for charset and sprite data (checked once per frame during playback)
     assert_if FRAME, 0, CHARSET, "../proto/golden/frame0_charset.bin", 192
-    assert_if FRAME, 0, SPRITE, "../proto/golden/frame0_sprite.bin", 63
+    assert_if FRAME, 0, SPRITE, "../proto/golden/frame0_sprite.bin" + 3, 60
     assert_if FRAME, 1, CHARSET, "../proto/golden/frame1_charset.bin", 192
-    assert_if FRAME, 1, SPRITE, "../proto/golden/frame1_sprite.bin", 63
+    assert_if FRAME, 1, SPRITE, "../proto/golden/frame1_sprite.bin" + 3, 60
     assert_if FRAME, 2, CHARSET, "../proto/golden/frame2_charset.bin", 192
-    assert_if FRAME, 2, SPRITE, "../proto/golden/frame2_sprite.bin", 63
+    assert_if FRAME, 2, SPRITE, "../proto/golden/frame2_sprite.bin" + 3, 60
     assert_if FRAME, 3, CHARSET, "../proto/golden/frame3_charset.bin", 192
-    assert_if FRAME, 3, SPRITE, "../proto/golden/frame3_sprite.bin", 63
+    assert_if FRAME, 3, SPRITE, "../proto/golden/frame3_sprite.bin" + 3, 60
     assert_if FRAME, 4, CHARSET, "../proto/golden/frame4_charset.bin", 192
-    assert_if FRAME, 4, SPRITE, "../proto/golden/frame4_sprite.bin", 63
+    assert_if FRAME, 4, SPRITE, "../proto/golden/frame4_sprite.bin" + 3, 60
     assert_if FRAME, 5, CHARSET, "../proto/golden/frame5_charset.bin", 192
-    assert_if FRAME, 5, SPRITE, "../proto/golden/frame5_sprite.bin", 63
+    assert_if FRAME, 5, SPRITE, "../proto/golden/frame5_sprite.bin" + 3, 60
     assert_if FRAME, 6, CHARSET, "../proto/golden/frame6_charset.bin", 192
-    assert_if FRAME, 6, SPRITE, "../proto/golden/frame6_sprite.bin", 63
+    assert_if FRAME, 6, SPRITE, "../proto/golden/frame6_sprite.bin" + 3, 60
     assert_if FRAME, 7, CHARSET, "../proto/golden/frame7_charset.bin", 192
-    assert_if FRAME, 7, SPRITE, "../proto/golden/frame7_sprite.bin", 63
+    assert_if FRAME, 7, SPRITE, "../proto/golden/frame7_sprite.bin" + 3, 60
     assert_if FRAME, 8, CHARSET, "../proto/golden/frame8_charset.bin", 192
-    assert_if FRAME, 8, SPRITE, "../proto/golden/frame8_sprite.bin", 63
+    assert_if FRAME, 8, SPRITE, "../proto/golden/frame8_sprite.bin" + 3, 60
     assert_if FRAME, 9, CHARSET, "../proto/golden/frame9_charset.bin", 192
-    assert_if FRAME, 9, SPRITE, "../proto/golden/frame9_sprite.bin", 63
+    assert_if FRAME, 9, SPRITE, "../proto/golden/frame9_sprite.bin" + 3, 60
     assert_if FRAME, 10, CHARSET, "../proto/golden/frame10_charset.bin", 192
-    assert_if FRAME, 10, SPRITE, "../proto/golden/frame10_sprite.bin", 63
+    assert_if FRAME, 10, SPRITE, "../proto/golden/frame10_sprite.bin" + 3, 60
     assert_if FRAME, 11, CHARSET, "../proto/golden/frame11_charset.bin", 192
-    assert_if FRAME, 11, SPRITE, "../proto/golden/frame11_sprite.bin", 63
+    assert_if FRAME, 11, SPRITE, "../proto/golden/frame11_sprite.bin" + 3, 60
     assert_if FRAME, 12, CHARSET, "../proto/golden/frame12_charset.bin", 192
-    assert_if FRAME, 12, SPRITE, "../proto/golden/frame12_sprite.bin", 63
+    assert_if FRAME, 12, SPRITE, "../proto/golden/frame12_sprite.bin" + 3, 60
     assert_if FRAME, 13, CHARSET, "../proto/golden/frame13_charset.bin", 192
-    assert_if FRAME, 13, SPRITE, "../proto/golden/frame13_sprite.bin", 63
+    assert_if FRAME, 13, SPRITE, "../proto/golden/frame13_sprite.bin" + 3, 60
     assert_if FRAME, 14, CHARSET, "../proto/golden/frame14_charset.bin", 192
-    assert_if FRAME, 14, SPRITE, "../proto/golden/frame14_sprite.bin", 63
+    assert_if FRAME, 14, SPRITE, "../proto/golden/frame14_sprite.bin" + 3, 60
     assert_if FRAME, 15, CHARSET, "../proto/golden/frame15_charset.bin", 192
-    assert_if FRAME, 15, SPRITE, "../proto/golden/frame15_sprite.bin", 63
+    assert_if FRAME, 15, SPRITE, "../proto/golden/frame15_sprite.bin" + 3, 60
     assert_if FRAME, 16, CHARSET, "../proto/golden/frame16_charset.bin", 192
-    assert_if FRAME, 16, SPRITE, "../proto/golden/frame16_sprite.bin", 63
+    assert_if FRAME, 16, SPRITE, "../proto/golden/frame16_sprite.bin" + 3, 60
     assert_if FRAME, 17, CHARSET, "../proto/golden/frame17_charset.bin", 192
-    assert_if FRAME, 17, SPRITE, "../proto/golden/frame17_sprite.bin", 63
+    assert_if FRAME, 17, SPRITE, "../proto/golden/frame17_sprite.bin" + 3, 60
     assert_if FRAME, 18, CHARSET, "../proto/golden/frame18_charset.bin", 192
-    assert_if FRAME, 18, SPRITE, "../proto/golden/frame18_sprite.bin", 63
+    assert_if FRAME, 18, SPRITE, "../proto/golden/frame18_sprite.bin" + 3, 60
     assert_if FRAME, 19, CHARSET, "../proto/golden/frame19_charset.bin", 192
-    assert_if FRAME, 19, SPRITE, "../proto/golden/frame19_sprite.bin", 63
+    assert_if FRAME, 19, SPRITE, "../proto/golden/frame19_sprite.bin" + 3, 60
     assert_if FRAME, 20, CHARSET, "../proto/golden/frame20_charset.bin", 192
-    assert_if FRAME, 20, SPRITE, "../proto/golden/frame20_sprite.bin", 63
+    assert_if FRAME, 20, SPRITE, "../proto/golden/frame20_sprite.bin" + 3, 60
     assert_if FRAME, 21, CHARSET, "../proto/golden/frame21_charset.bin", 192
-    assert_if FRAME, 21, SPRITE, "../proto/golden/frame21_sprite.bin", 63
+    assert_if FRAME, 21, SPRITE, "../proto/golden/frame21_sprite.bin" + 3, 60
     assert_if FRAME, 22, CHARSET, "../proto/golden/frame22_charset.bin", 192
-    assert_if FRAME, 22, SPRITE, "../proto/golden/frame22_sprite.bin", 63
+    assert_if FRAME, 22, SPRITE, "../proto/golden/frame22_sprite.bin" + 3, 60
     assert_if FRAME, 23, CHARSET, "../proto/golden/frame23_charset.bin", 192
-    assert_if FRAME, 23, SPRITE, "../proto/golden/frame23_sprite.bin", 63
+    assert_if FRAME, 23, SPRITE, "../proto/golden/frame23_sprite.bin" + 3, 60
     assert_if FRAME, 24, CHARSET, "../proto/golden/frame24_charset.bin", 192
-    assert_if FRAME, 24, SPRITE, "../proto/golden/frame24_sprite.bin", 63
+    assert_if FRAME, 24, SPRITE, "../proto/golden/frame24_sprite.bin" + 3, 60
     assert_if FRAME, 25, CHARSET, "../proto/golden/frame25_charset.bin", 192
-    assert_if FRAME, 25, SPRITE, "../proto/golden/frame25_sprite.bin", 63
+    assert_if FRAME, 25, SPRITE, "../proto/golden/frame25_sprite.bin" + 3, 60
     assert_if FRAME, 26, CHARSET, "../proto/golden/frame26_charset.bin", 192
-    assert_if FRAME, 26, SPRITE, "../proto/golden/frame26_sprite.bin", 63
+    assert_if FRAME, 26, SPRITE, "../proto/golden/frame26_sprite.bin" + 3, 60
     assert_if FRAME, 27, CHARSET, "../proto/golden/frame27_charset.bin", 192
-    assert_if FRAME, 27, SPRITE, "../proto/golden/frame27_sprite.bin", 63
+    assert_if FRAME, 27, SPRITE, "../proto/golden/frame27_sprite.bin" + 3, 60
     assert_if FRAME, 28, CHARSET, "../proto/golden/frame28_charset.bin", 192
-    assert_if FRAME, 28, SPRITE, "../proto/golden/frame28_sprite.bin", 63
+    assert_if FRAME, 28, SPRITE, "../proto/golden/frame28_sprite.bin" + 3, 60
     assert_if FRAME, 29, CHARSET, "../proto/golden/frame29_charset.bin", 192
-    assert_if FRAME, 29, SPRITE, "../proto/golden/frame29_sprite.bin", 63
+    assert_if FRAME, 29, SPRITE, "../proto/golden/frame29_sprite.bin" + 3, 60
     assert_if FRAME, 30, CHARSET, "../proto/golden/frame30_charset.bin", 192
-    assert_if FRAME, 30, SPRITE, "../proto/golden/frame30_sprite.bin", 63
+    assert_if FRAME, 30, SPRITE, "../proto/golden/frame30_sprite.bin" + 3, 60
     assert_if FRAME, 31, CHARSET, "../proto/golden/frame31_charset.bin", 192
-    assert_if FRAME, 31, SPRITE, "../proto/golden/frame31_sprite.bin", 63
+    assert_if FRAME, 31, SPRITE, "../proto/golden/frame31_sprite.bin" + 3, 60
     assert_if FRAME, 32, CHARSET, "../proto/golden/frame32_charset.bin", 192
-    assert_if FRAME, 32, SPRITE, "../proto/golden/frame32_sprite.bin", 63
+    assert_if FRAME, 32, SPRITE, "../proto/golden/frame32_sprite.bin" + 3, 60
     assert_if FRAME, 33, CHARSET, "../proto/golden/frame33_charset.bin", 192
-    assert_if FRAME, 33, SPRITE, "../proto/golden/frame33_sprite.bin", 63
+    assert_if FRAME, 33, SPRITE, "../proto/golden/frame33_sprite.bin" + 3, 60
     assert_if FRAME, 34, CHARSET, "../proto/golden/frame34_charset.bin", 192
-    assert_if FRAME, 34, SPRITE, "../proto/golden/frame34_sprite.bin", 63
+    assert_if FRAME, 34, SPRITE, "../proto/golden/frame34_sprite.bin" + 3, 60
     assert_if FRAME, 35, CHARSET, "../proto/golden/frame35_charset.bin", 192
-    assert_if FRAME, 35, SPRITE, "../proto/golden/frame35_sprite.bin", 63
+    assert_if FRAME, 35, SPRITE, "../proto/golden/frame35_sprite.bin" + 3, 60
     assert_if FRAME, 36, CHARSET, "../proto/golden/frame36_charset.bin", 192
-    assert_if FRAME, 36, SPRITE, "../proto/golden/frame36_sprite.bin", 63
+    assert_if FRAME, 36, SPRITE, "../proto/golden/frame36_sprite.bin" + 3, 60
     assert_if FRAME, 37, CHARSET, "../proto/golden/frame37_charset.bin", 192
-    assert_if FRAME, 37, SPRITE, "../proto/golden/frame37_sprite.bin", 63
+    assert_if FRAME, 37, SPRITE, "../proto/golden/frame37_sprite.bin" + 3, 60
     assert_if FRAME, 38, CHARSET, "../proto/golden/frame38_charset.bin", 192
-    assert_if FRAME, 38, SPRITE, "../proto/golden/frame38_sprite.bin", 63
+    assert_if FRAME, 38, SPRITE, "../proto/golden/frame38_sprite.bin" + 3, 60
     assert_if FRAME, 39, CHARSET, "../proto/golden/frame39_charset.bin", 192
-    assert_if FRAME, 39, SPRITE, "../proto/golden/frame39_sprite.bin", 63
+    assert_if FRAME, 39, SPRITE, "../proto/golden/frame39_sprite.bin" + 3, 60
     assert_if FRAME, 40, CHARSET, "../proto/golden/frame40_charset.bin", 192
-    assert_if FRAME, 40, SPRITE, "../proto/golden/frame40_sprite.bin", 63
+    assert_if FRAME, 40, SPRITE, "../proto/golden/frame40_sprite.bin" + 3, 60
 
 @done:
     lda #$0b
@@ -241,8 +240,6 @@ prepare_screen:
     txa
     asl
     tay
-    lda #54
-    sta VIC_SPR0_Y,y
     lda sprite_x,x
     sta VIC_SPR0_X,y
     dex
@@ -344,4 +341,3 @@ event_handlers:
     .word cube_prepare - 1
     .word cube_move - 1
     .word reveal_row - 1
-    .word keep_squares - 1

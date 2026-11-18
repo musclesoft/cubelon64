@@ -52,6 +52,7 @@ TURN_MIRROR_OFFSET: .res 1
 .segment "CODE"
 
 .import mirror_column: absolute
+.import enter_gapless_mux: absolute
 .import BIT_REVERSE_TABLE: absolute
 
 .export fill_lower_half
@@ -295,6 +296,7 @@ sprite_image_index:
 ; ─── Show the images at SHOW_IMAGE_A and SHOW_IMAGE_B ────────────────────────
 ; The first goes to the even kind of tile, the second to the odd kind.
 .proc show_images
+    jsr enter_gapless_mux
     ldx #0
     ldy #0
 @pointers_a:

@@ -114,7 +114,7 @@ the comparison with the ZX frames. See `tools/README.md` for the full chain.
 - The spin goes on (demo frames 920-1099): three more quarter turns, each a mirror of the first (`spin_step_mirrored`,
   `SPIN_MIRRORED_IMAGES` built from every spin tile with `store_mirrored_image`), the first and the repeats
   identical. After a pause everything plays backwards (frames 1120-1419): the mirrored and plain quarters, then
-  the split and the morph, down to the marching cubes' last frame, which `keep_squares` saves as the morph's state 0 at
+  the split and the morph, down to the marching cubes' last frame, which the morph's state 0 renders again with the animation's frame 40 (`MARCHING_REST_FRAME`) on the simple multiplexer, after the marching cubes rest from
   frame 780. The sequencer's scene table has one byte per 40 frame cycle from the morph's: the event, `SCENE_BACKWARDS` (states 19-0), `SCENE_CHECKER` and `SCENE_UNCHECKER`. The frames match up to 1419
 - The marching cubes come back (demo frames 1439-1759, `SCENE_CUBES`, eight cycles, the plain animation without the reveal). The backwards morph's cycle undoes the checkerboard in its
   held states 21-24 (`checker_step` run as `EVENT_UNCHECKER`: bands of one kind of tile again, the sprite pointers reset). The frames match up to 1739.
@@ -230,10 +230,11 @@ the comparison with the ZX frames. See `tools/README.md` for the full chain.
 - Two sprite multiplexers share the raster interrupt chain. The gapless one (`square_sprite_mux.s`) shows all 24
   rows of a tile: Y-expanded last rows, a partner sprite and four screens switched in exact cycles. The simple one
   (`simple_sprite_mux.s`, `irq_entry_simple`) is for tiles that fit the 21 rows of a standard sprite, such as the marching cubes'
-  squares (rows 1-17): one interrupt per band on the sprite's last line moves the sprites and sets their pointers from a
+  squares (rows 1-17), whose sprites hold the tile rows 1-21 in the sprite rows 0-20 (the gapless layout holds the tile row r in the sprite row r;
+  `show_images` switches to the gapless multiplexer, and the marching cubes' squares are rendered again by `render_marching_rest` where the layouts meet): one interrupt per band on the sprite's last line moves the sprites and sets their pointers from a
   table by band and sprite (`SIMPLE_POINTERS`), every band is shown from screen A, and the music's waveform is written between
   the stores. The writes end about 100 cycles before the data fetch they must precede (`c64port/experiments/cube_mux.s`
-  measures it in VICE). `mux_select` switches before each step of the main loop, by `sequencer_shows_cubes`
+  measures it in VICE). `mux_select` switches to the simple one before each step of the main loop, by `sequencer_shows_cubes`
 - The C64 emulator models the VIC-II at cycle level where raster effects need it: sprite DMA
   (MCBASE and the Y expansion flip-flop), the cycles the VIC takes from the CPU on bad lines and
   for sprite DMA, and VIC register writes on the cycle they happen. A probe of the sprite

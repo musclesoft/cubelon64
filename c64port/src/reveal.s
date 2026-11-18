@@ -29,6 +29,7 @@ REVEAL_STEP: .res 1         ; Char columns revealed per grid row so far
 .segment "CODE"
 
 .import fill_marching_pointers: absolute
+.import render_marching_rest: absolute
 
 .export reveal_init
 .export reveal_step
@@ -127,6 +128,7 @@ REVEAL_STEP: .res 1         ; Char columns revealed per grid row so far
 
     cpx #GRID_ROWS - 1
     bne @done
+    jsr render_marching_rest
     jmp fill_marching_pointers
 @done:
     rts

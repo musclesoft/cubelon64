@@ -38,7 +38,6 @@ MORPH_STAGE: .res TILE_BYTES
 .segment "MORPH"
 
 MORPH_IMAGES: .res MORPH_STATES * IMAGE_BYTES
-MORPH_SQUARES_IMAGE: .res IMAGE_BYTES
 MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
 
 .segment "EARLYCODE"
@@ -49,13 +48,14 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
 .import store_image: absolute
 .import image_address: absolute
 .import show_images: absolute
+.import render_marching_rest: absolute
+.import enter_simple_mux: absolute
 .import TILE_SRC_PTR: absolute
 .import SHOW_IMAGE_A: absolute
 .import SHOW_IMAGE_B: absolute
 
 .export morph_precompute
 .export morph_step
-.export keep_squares
 .export MORPH_LAST_IMAGE
 .export load_petal_row
 .export mirror_column
@@ -361,39 +361,6 @@ mirror_column:
     sty SHOW_IMAGE_B + 1
     jmp show_images
 @squares:
-    lda #<MORPH_SQUARES_IMAGE
-    sta SHOW_IMAGE_A
-    sta SHOW_IMAGE_B
-    lda #>MORPH_SQUARES_IMAGE
-    sta SHOW_IMAGE_A + 1
-    sta SHOW_IMAGE_B + 1
-    jmp show_images
-.endproc
-
-; ─── Keep the tile the marching cubes show in their last frame ───────────────
-; Same layout as an image (see tiles.s): the chars of the normal kind and its sprite
-.proc keep_squares
-    ldx #TILE_ROWS - 1
-@chars:
-    lda CHARSET,x
-    sta MORPH_SQUARES_IMAGE,x
-    lda CHARSET + 64,x
-    sta MORPH_SQUARES_IMAGE + 24,x
-    lda CHARSET + 128,x
-    sta MORPH_SQUARES_IMAGE + 48,x
-    dex
-    bpl @chars
-    ldy #SPRITE_MAIN_BYTES - 1
-@sprite:
-    lda SPRITE,y
-    sta MORPH_SQUARES_IMAGE + IMAGE_SPRITE,y
-    dey
-    bpl @sprite
-    ldy #SPRITE_PARTNER_BYTES - 1
-@partner:
-    lda SPRITE + SPRITE_PARTNER_OFFSET,y
-    sta MORPH_SQUARES_IMAGE + IMAGE_PARTNER,y
-    dey
-    bpl @partner
-    rts
+    jsr render_marching_rest
+    jmp enter_simple_mux
 .endproc

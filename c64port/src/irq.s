@@ -119,7 +119,7 @@ raster_tasks:
 .endproc
 
 ; X = the Y position the multiplexer has just moved the sprites to
-; The dissolve's sprites are one line below the bands (an odd Y), the bands' Y are even
+; The simple multiplexer's sprites are one line below the gapless one's bands (an odd Y), whose Y are even
 .proc run_band_task
     txa
     and #$FE
