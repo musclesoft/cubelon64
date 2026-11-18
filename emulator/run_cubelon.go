@@ -3225,6 +3225,10 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 		assertChecker = NewAssertionChecker(metadata, prgDir)
 		fmt.Printf("📋 Loaded %d assertions\n", assertChecker.Total())
 	}
+	var analyzers []OptimizationAnalyzer
+	if validate && metadata != nil {
+		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters))
+	}
 
 	// Create frames directory
 	os.MkdirAll("frames", 0755)
@@ -3313,6 +3317,9 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 
 			mem.CIA1.AdvanceTo(cpu.Cycles + ciaAccessCycle)
 			opcode := mem.Read(cpu.PC)
+			for _, analyzer := range analyzers {
+				analyzer.Observe(cpu.PC, opcode, cpu.P)
+			}
 			if opcode == c64.KILOpcode {
 				panic(fmt.Sprintf("KIL at PC=$%04X in sequencer frame %d: the demo never uses it, so the CPU ran into uninitialised memory", cpu.PC, seqFrame))
 			}
@@ -3404,6 +3411,10 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 		if validate && !assertChecker.AllPassed() {
 			panic(fmt.Sprintf("only %d of %d assertions were reached", assertChecker.PassCount, assertChecker.Total()))
 		}
+	}
+
+	if validate {
+		ReportOptimizationSuggestions(analyzers)
 	}
 }
 

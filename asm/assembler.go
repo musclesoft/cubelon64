@@ -23,11 +23,12 @@ type Assembler struct {
 	lastLabel     string // for local labels
 	procDepth     int    // open .proc scopes: their plain labels leave the local label scope alone
 	processed     map[string]bool
-	assertions    []Assertion // assertions with their trigger addresses
-	files         []string    // list of files to assemble
-	inMacro       bool        // tracking if inside a .macro definition
-	macroName     string      // upper case name of the macro being defined
-	macroBody     []Statement // statements of the macro being defined
+	assertions    []Assertion  // assertions with their trigger addresses
+	flagSetters   []FlagSetter // every SEI and CLI with its source location
+	files         []string     // list of files to assemble
+	inMacro       bool         // tracking if inside a .macro definition
+	macroName     string       // upper case name of the macro being defined
+	macroBody     []Statement  // statements of the macro being defined
 	macros        map[string][]Statement
 	expansions    int // macro expansions so far in this pass, numbers their local label scopes
 	countdown     *countdownCheck
@@ -41,8 +42,8 @@ type Assembler struct {
 
 type Assertion struct {
 	Address      int    `json:"address"`
-	MemoryAddr   int    `json:"memory_addr"`           // Evaluated address to check
-	Type         string `json:"type"`                  // "memory", "value" or "flag"
+	MemoryAddr   int    `json:"memory_addr"` // Evaluated address to check
+	Type         string `json:"type"`        // "memory", "value" or "flag"
 	ExpectedFile string `json:"expected_file,omitempty"`
 	Length       int    `json:"length,omitempty"`
 	FileOffset   int    `json:"file_offset,omitempty"`
@@ -52,13 +53,20 @@ type Assertion struct {
 	CondValue    *int   `json:"cond_value,omitempty"`
 }
 
+type FlagSetter struct {
+	Address  int    `json:"address"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Mnemonic string `json:"mnemonic"`
+}
+
 type Segment struct {
-	Name        string
-	Data        []byte
-	Start       int // resolved start address
-	Pass1PC     int // PC tracking during pass1 (independent of Data.len)
-	Pass1Start  int // Start address used during pass1 (for size calculation)
-	Alignment   int // Required alignment for this segment (0 = no requirement)
+	Name       string
+	Data       []byte
+	Start      int // resolved start address
+	Pass1PC    int // PC tracking during pass1 (independent of Data.len)
+	Pass1Start int // Start address used during pass1 (for size calculation)
+	Alignment  int // Required alignment for this segment (0 = no requirement)
 }
 
 func NewAssembler(config *Config, baseDir string) *Assembler {
@@ -817,7 +825,7 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 					// Symbol already defined in pass1, just set lastLabel for local label scope
 					a.lastLabel = procName
 					a.procDepth++
-					if err := a.noCrossProcStart(a.currentSeg.Start+len(a.currentSeg.Data)); err != nil {
+					if err := a.noCrossProcStart(a.currentSeg.Start + len(a.currentSeg.Data)); err != nil {
 						return err
 					}
 				}
@@ -856,6 +864,14 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			}
 			if err := a.countdown.instruction(s, target, a.evalExpr); err != nil {
 				return err
+			}
+			if s.Mnemonic == "SEI" || s.Mnemonic == "CLI" {
+				a.flagSetters = append(a.flagSetters, FlagSetter{
+					Address:  a.currentSeg.Start + len(a.currentSeg.Data),
+					File:     path,
+					Line:     s.Line,
+					Mnemonic: s.Mnemonic,
+				})
 			}
 			if err := a.emitInstruction(s); err != nil {
 				return err
@@ -1108,8 +1124,9 @@ func (a *Assembler) WriteMeta(path string) error {
 
 	// Create metadata structure
 	meta := map[string]interface{}{
-		"assertions": assertionsByAddr,
-		"symbols":    a.symbols,
+		"assertions":   assertionsByAddr,
+		"flag_setters": a.flagSetters,
+		"symbols":      a.symbols,
 	}
 
 	data, err := json.MarshalIndent(meta, "", "  ")

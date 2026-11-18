@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -32,8 +33,9 @@ type MetaAssertion struct {
 
 // Metadata holds assertion and symbol data from .meta.json
 type Metadata struct {
-	Assertions map[uint16][]MetaAssertion // Indexed by PC for fast lookup
-	Symbols    map[string]int             `json:"symbols"`
+	Assertions  map[uint16][]MetaAssertion // Indexed by PC for fast lookup
+	FlagSetters []FlagSetter
+	Symbols     map[string]int `json:"symbols"`
 }
 
 // AssertionChecker manages runtime assertion checking
@@ -61,8 +63,9 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 
 	// Parse JSON with string keys first
 	var rawMeta struct {
-		Assertions map[string][]MetaAssertion `json:"assertions"`
-		Symbols    map[string]int             `json:"symbols"`
+		Assertions  map[string][]MetaAssertion `json:"assertions"`
+		FlagSetters []FlagSetter               `json:"flag_setters"`
+		Symbols     map[string]int             `json:"symbols"`
 	}
 	if err := json.Unmarshal(data, &rawMeta); err != nil {
 		return nil, fmt.Errorf("parsing metadata: %w", err)
@@ -70,8 +73,9 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 
 	// Convert assertion keys from hex strings to uint16 for fast lookup
 	meta := &Metadata{
-		Assertions: make(map[uint16][]MetaAssertion),
-		Symbols:    rawMeta.Symbols,
+		Assertions:  make(map[uint16][]MetaAssertion),
+		FlagSetters: rawMeta.FlagSetters,
+		Symbols:     rawMeta.Symbols,
 	}
 
 	for addrStr, assertions := range rawMeta.Assertions {
@@ -321,4 +325,108 @@ func (ac *AssertionChecker) formatAssertion(assertion *MetaAssertion) string {
 // Summary prints assertion results
 func (ac *AssertionChecker) Summary() {
 	fmt.Printf("\nAssertion Summary: %d of %d assertions passed\n", ac.PassCount, ac.Total())
+}
+
+// OptimizationAnalyzer watches the instructions of a validate run and suggests source changes.
+type OptimizationAnalyzer interface {
+	// Observe is called before the instruction at pc runs.
+	Observe(pc uint16, opcode byte, status byte)
+	// Suggestions lists the source changes the observed run supports.
+	Suggestions() []string
+}
+
+// ReportOptimizationSuggestions prints the suggestions of all analyzers.
+func ReportOptimizationSuggestions(analyzers []OptimizationAnalyzer) {
+	var suggestions []string
+	for _, analyzer := range analyzers {
+		suggestions = append(suggestions, analyzer.Suggestions()...)
+	}
+	if len(suggestions) == 0 {
+		fmt.Printf("\nOptimization suggestions: none\n")
+		return
+	}
+	fmt.Printf("\nOptimization suggestions: %d\n", len(suggestions))
+	for _, suggestion := range suggestions {
+		fmt.Printf("  %s\n", suggestion)
+	}
+}
+
+const (
+	cliOpcode = 0x58
+	seiOpcode = 0x78
+)
+
+// FlagSetter is a SEI or CLI of the program with its source location, from the .meta.json file.
+type FlagSetter struct {
+	Address  uint16 `json:"address"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Mnemonic string `json:"mnemonic"`
+}
+
+type flagSetterStats struct {
+	executions int
+	redundant  int
+}
+
+// FlagSetterAnalyzer counts for every executed SEI and CLI how often it found the I flag already
+// in the state it sets, and suggests assert_flag for those that never changed it.
+type FlagSetterAnalyzer struct {
+	setters map[uint16]FlagSetter
+	stats   map[uint16]*flagSetterStats
+}
+
+func NewFlagSetterAnalyzer(setters []FlagSetter) *FlagSetterAnalyzer {
+	analyzer := &FlagSetterAnalyzer{
+		setters: make(map[uint16]FlagSetter, len(setters)),
+		stats:   make(map[uint16]*flagSetterStats),
+	}
+	for _, setter := range setters {
+		analyzer.setters[setter.Address] = setter
+	}
+	return analyzer
+}
+
+func (a *FlagSetterAnalyzer) Observe(pc uint16, opcode byte, status byte) {
+	if opcode != seiOpcode && opcode != cliOpcode {
+		return
+	}
+	stats, ok := a.stats[pc]
+	if !ok {
+		stats = &flagSetterStats{}
+		a.stats[pc] = stats
+	}
+	stats.executions++
+	interruptsDisabled := status&m6502.FlagI != 0
+	if interruptsDisabled == (opcode == seiOpcode) {
+		stats.redundant++
+	}
+}
+
+func (a *FlagSetterAnalyzer) Suggestions() []string {
+	var addresses []uint16
+	for pc, stats := range a.stats {
+		if stats.redundant == stats.executions {
+			addresses = append(addresses, pc)
+		}
+	}
+	sort.Slice(addresses, func(i, j int) bool { return addresses[i] < addresses[j] })
+	suggestions := make([]string, len(addresses))
+	for i, pc := range addresses {
+		suggestions[i] = a.suggestion(pc)
+	}
+	return suggestions
+}
+
+func (a *FlagSetterAnalyzer) suggestion(pc uint16) string {
+	executions := a.stats[pc].executions
+	setter, known := a.setters[pc]
+	if !known {
+		return fmt.Sprintf("$%04X: SEI/CLI without a source location in the metadata never changed the I flag (%d executions)", pc, executions)
+	}
+	value := 0
+	if setter.Mnemonic == "SEI" {
+		value = 1
+	}
+	return fmt.Sprintf("%s:%d $%04X: replace %s with assert_flag I, %d (never changed the I flag in %d executions)", filepath.Base(setter.File), setter.Line, pc, setter.Mnemonic, value, executions)
 }

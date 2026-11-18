@@ -27,6 +27,7 @@ type InstructionStmt struct {
 	Mnemonic    string
 	AddressMode AddressingMode
 	Operand     string
+	Line        int
 }
 
 func (*InstructionStmt) statement() {}
@@ -632,9 +633,11 @@ func (p *Parser) parseAssert(hasCondition bool) (*AssertStmt, error) {
 
 func (p *Parser) parseInstruction() (*InstructionStmt, error) {
 	mnemonic := strings.ToUpper(p.current.Value)
+	line := p.current.Line
 	p.nextToken()
 
 	inst := &InstructionStmt{
+		Line:     line,
 		Mnemonic: mnemonic,
 	}
 
