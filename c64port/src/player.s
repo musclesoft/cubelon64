@@ -863,8 +863,7 @@ PL_PID:       .res 1   ; note pattern index (pid), saved at note-start
 .macro write_ctrl_ch0
     assert_flag I, 1
     bit CIA1_PRB
-    bvc @lda_ctrl_a+1
-@lda_ctrl_a:
+    bvc *+3
     lda CH0_CTRL_A
     sta SID_V1_CTRL
 .endmacro

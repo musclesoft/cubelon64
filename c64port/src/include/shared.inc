@@ -1,6 +1,8 @@
 ; shared.inc - Variables shared between modules
 ; ABSOLUTE ADDRESSING ONLY - No zero page
 ; Base address: $0200
+.ifndef SHARED_INC
+SHARED_INC = 1
 
 .include "include/layout.inc"
 
@@ -17,6 +19,10 @@
 
 .macro assert_flag flag, value
     ; The next instruction must run with status flag C, Z, I, D, V or N at 0 or 1 - parsed by custom assembler, ignored by ca65
+.endmacro
+
+.macro no_cross_page_branch
+    ; Pads the proc after it so that no branch inside crosses a page - parsed by custom assembler, ignored by ca65
 .endmacro
 
 .macro assert_reg register, value
@@ -82,3 +88,4 @@ MORPH_STATES = 20        ; The morph runs through the states 1-20; backwards, 19
 SPLIT_STATES = 20        ; The split runs through the states 1-20
 SPIN_STATES = 20         ; The spin runs through the states 1-20
 CHECKER_STATES = 4       ; The checkerboard is made in the states 1-4 (undone in the same number of states)
+.endif

@@ -51,12 +51,6 @@ CUBE_IMAGE_HIGH: .res CUBE_IMAGES
 
 .segment "CUBECODE"
 
-.import cube_render_init: absolute
-.import cube_render_image: absolute
-.import CUBE_OUT: absolute
-.import CUBE_CHAR_SLOTS: absolute
-.import CUBE_SPRITE_BLOCKS: absolute
-
 .export cube_build_init
 .export cube_build_next
 .export cube_move

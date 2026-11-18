@@ -139,6 +139,9 @@ func (p *Parser) NextStatement() (Statement, error) {
 			stmt, err = p.parseAssertMacro(false)
 		} else if p.current.Value == "assert_flag" {
 			stmt, err = p.parseAssertFlag()
+		} else if p.current.Value == noCrossDirective {
+			p.nextToken()
+			stmt = &DirectiveStmt{Name: ".align", Args: []string{noCrossDirective}}
 		} else if p.current.Value == "assert_reg" {
 			stmt, err = p.parseAssertRegister()
 		} else if p.peek != nil && p.peek.Type == COLON {

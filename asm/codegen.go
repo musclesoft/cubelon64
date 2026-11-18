@@ -264,44 +264,7 @@ func (a *Assembler) instructionSize(inst *InstructionStmt) (int, error) {
 		return 2, nil // opcode + relative offset
 	}
 
-	// For Absolute/AbsoluteX/AbsoluteY, check if operand is a ZEROPAGE symbol
-	// Only optimize to zero-page if the symbol is actually in the ZEROPAGE segment
-	if mode == Absolute || mode == AbsoluteX || mode == AbsoluteY {
-		if inst.Operand != "" {
-			// Try to evaluate the operand to check if result is in zero-page range
-			val, err := a.evalExpr(inst.Operand)
-			if err == nil && val >= 0 && val <= 0xFF {
-				// Extract base symbol from expressions like "FRAME_PTR+1" or "FRAME_PTR + 1"
-				baseSymbol := strings.TrimSpace(inst.Operand)
-				if idx := strings.IndexAny(baseSymbol, "+-"); idx >= 0 {
-					baseSymbol = strings.TrimSpace(baseSymbol[:idx])
-				}
-
-				// Check if the base symbol is in ZEROPAGE segment
-				if _, ok := a.symbols[baseSymbol]; ok {
-					seg := a.symbolSegment[baseSymbol]
-					// Only optimize if base symbol is in ZEROPAGE segment
-					if seg == "ZEROPAGE" {
-						// Check if zero-page mode is available for this instruction
-						zpMode := ZeroPage
-						if mode == AbsoluteX {
-							zpMode = ZeroPageX
-						} else if mode == AbsoluteY {
-							zpMode = ZeroPageY
-						}
-
-						// Verify the instruction supports this zero-page mode
-						for _, op := range opcodes {
-							if op.Mode == zpMode {
-								mode = zpMode
-								break
-							}
-						}
-					}
-				}
-			}
-		}
-	}
+	mode = a.zeroPageVariant(inst, mode, opcodes)
 
 	// Find matching opcode
 	for _, op := range opcodes {
@@ -311,6 +274,54 @@ func (a *Assembler) instructionSize(inst *InstructionStmt) (int, error) {
 	}
 
 	return 0, fmt.Errorf("unsupported addressing mode %d for %s (operand: %q)", mode, inst.Mnemonic, inst.Operand)
+}
+
+func (a *Assembler) zeroPageVariant(inst *InstructionStmt, mode AddressingMode, opcodes []Opcode) AddressingMode {
+	zeroPageMode := mode
+	switch mode {
+	case Absolute:
+		zeroPageMode = ZeroPage
+	case AbsoluteX:
+		zeroPageMode = ZeroPageX
+	case AbsoluteY:
+		zeroPageMode = ZeroPageY
+	default:
+		return mode
+	}
+	if inst.Operand == "" || !a.operandIsZeroPage(inst.Operand) {
+		return mode
+	}
+	for _, op := range opcodes {
+		if op.Mode == zeroPageMode {
+			return zeroPageMode
+		}
+	}
+	return mode
+}
+
+func (a *Assembler) operandIsZeroPage(operand string) bool {
+	value, err := a.evalExpr(operand)
+	if err != nil || value < 0 || value > 0xFF {
+		return false
+	}
+	name := strings.TrimSpace(operand)
+	if index := strings.IndexAny(name, "+-"); index >= 0 {
+		name = strings.TrimSpace(name[:index])
+	}
+	if _, err := ParseNumber(name); err == nil {
+		return true
+	}
+	qualified, known := a.resolveSymbol(name)
+	if !known {
+		return false
+	}
+	if segment, hasSegment := a.symbolSegment[qualified]; hasSegment {
+		return segment == "ZEROPAGE"
+	}
+	if segment, isAlias := a.aliasSegment[qualified]; isAlias {
+		return segment == "ZEROPAGE"
+	}
+	return a.defined[qualified]
 }
 
 func (a *Assembler) emitInstruction(inst *InstructionStmt) error {
@@ -356,47 +367,7 @@ func (a *Assembler) emitInstruction(inst *InstructionStmt) error {
 		operandVal = offset & 0xFF
 	}
 
-	// For Absolute/AbsoluteX/AbsoluteY, check if operand is a ZEROPAGE symbol
-	// Only optimize to zero-page if the symbol is actually in the ZEROPAGE segment
-	if mode == Absolute || mode == AbsoluteX || mode == AbsoluteY {
-		if operandVal >= 0 && operandVal <= 0xFF && inst.Operand != "" {
-			// Strip prefixes to get the base symbol name
-			operand := inst.Operand
-			if strings.HasPrefix(operand, "#<") || strings.HasPrefix(operand, "#>") {
-				operand = operand[2:] // Strip #< or #>
-			} else if strings.HasPrefix(operand, "#") {
-				operand = operand[1:] // Strip #
-			}
-
-			// Extract base symbol from expressions like "FRAME_PTR+1" or "FRAME_PTR + 1"
-			baseSymbol := strings.TrimSpace(operand)
-			if idx := strings.IndexAny(baseSymbol, "+-"); idx >= 0 {
-				baseSymbol = strings.TrimSpace(baseSymbol[:idx])
-			}
-
-			// Check if the base symbol is in ZEROPAGE segment
-			if _, ok := a.symbols[baseSymbol]; ok {
-				seg := a.symbolSegment[baseSymbol]
-				if seg == "ZEROPAGE" {
-					// Check if zero page mode is available
-					zpMode := ZeroPage
-					if mode == AbsoluteX {
-						zpMode = ZeroPageX
-					} else if mode == AbsoluteY {
-						zpMode = ZeroPageY
-					}
-
-					// Check if instruction supports zero page mode
-					for _, op := range opcodes {
-						if op.Mode == zpMode {
-							mode = zpMode
-							break
-						}
-					}
-				}
-			}
-		}
-	}
+	mode = a.zeroPageVariant(inst, mode, opcodes)
 
 	// Find matching opcode
 	var selectedOp *Opcode

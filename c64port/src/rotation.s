@@ -5,8 +5,6 @@
 .include "include/rotation_private.inc"
 
 ; Import sine and cosine tables
-.import sine_table: absolute
-.import cosine_table: absolute
 
 PIVOT_X_HI = $1C
 PIVOT_Y_HI = $24

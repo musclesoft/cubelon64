@@ -1,5 +1,7 @@
 ; render_private.inc - Private variables for render.s ONLY
 ; ABSOLUTE ADDRESSING ONLY - No zero page, No temps
+.ifndef RENDER_PRIVATE_INC
+RENDER_PRIVATE_INC = 1
 
 ; Character and sprite bytes of the output row being built
 RND_EDGE_X0 = $0254              ; Column 0 char
@@ -24,3 +26,4 @@ DOWNSAMPLE_X = $029E             ; Current output X being processed
 SUBPIXEL_COUNT = $029F           ; Count of set subpixels (0-4)
 SPAN_TEMP = $02A2                ; Temporary storage for inverted mask
 DOWNSAMPLE_X_MAX = $02AD         ; Output X maximum bound (outXMax)
+.endif

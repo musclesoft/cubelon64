@@ -66,24 +66,6 @@ SPLIT_MIRRORED_IMAGES: .res SPLIT_STATES * IMAGE_BYTES
 
 .segment "EARLYCODE"
 
-.import render_quad: absolute
-.import store_image: absolute
-.import fill_lower_half: absolute
-.import store_mirrored_image: absolute
-.import image_address: absolute
-.import show_images: absolute
-.import TILE_SRC_PTR: absolute
-.import SHOW_IMAGE_A: absolute
-.import SHOW_IMAGE_B: absolute
-.import load_petal_row: absolute
-.import mirror_column: absolute
-.import sprite_checker_pointers: absolute
-.import sprite_pointers_reset: absolute
-.import BIT_REVERSE_TABLE: absolute
-.import MORPH_LAST_IMAGE: absolute
-.import MORPH_ROW: absolute
-.import MORPH_ROW_INDEX: absolute
-
 .export split_precompute
 .export split_step
 .export checker_step

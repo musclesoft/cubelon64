@@ -42,18 +42,6 @@ MORPH_LAST_IMAGE = MORPH_IMAGES + MORPH_STATES * IMAGE_BYTES - IMAGE_BYTES
 
 .segment "EARLYCODE"
 
-.import render_quad: absolute
-.import MORPH_PETAL: absolute
-.import BIT_REVERSE_TABLE: absolute
-.import store_image: absolute
-.import image_address: absolute
-.import show_images: absolute
-.import render_marching_rest: absolute
-.import enter_simple_mux: absolute
-.import TILE_SRC_PTR: absolute
-.import SHOW_IMAGE_A: absolute
-.import SHOW_IMAGE_B: absolute
-
 .export morph_precompute
 .export morph_step
 .export MORPH_LAST_IMAGE

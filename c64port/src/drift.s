@@ -23,12 +23,6 @@ DRIFT_MIRRORED: .res 1
 
 .segment "EARLYCODE"
 
-.import store_pair: absolute
-.import show_state_pair: absolute
-.import expand_half_tile: absolute
-.import delta_start: absolute
-.import drift_half_tiles: absolute
-
 .export drift_precompute
 .export drift_precompute_mirrored
 .export drift_step

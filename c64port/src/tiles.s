@@ -51,10 +51,6 @@ TURN_MIRROR_OFFSET: .res 1
 
 .segment "CODE"
 
-.import mirror_column: absolute
-.import enter_gapless_mux: absolute
-.import BIT_REVERSE_TABLE: absolute
-
 .export fill_lower_half
 .export store_image
 .export store_tile_image

@@ -23,15 +23,6 @@ MERGE_BUILD_STATE: .res 1
 
 .segment "EARLYCODE"
 
-.import store_image: absolute
-.import image_address: absolute
-.import show_images: absolute
-.import expand_quarter_tile: absolute
-.import delta_start: absolute
-.import SHOW_IMAGE_A: absolute
-.import SHOW_IMAGE_B: absolute
-.import merge_quarter_tiles: absolute
-
 .export merge_precompute
 .export merge_step
 

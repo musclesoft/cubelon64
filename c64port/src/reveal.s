@@ -28,9 +28,6 @@ REVEAL_STEP: .res 1         ; Char columns revealed per grid row so far
 
 .segment "CODE"
 
-.import fill_marching_pointers: absolute
-.import render_marching_rest: absolute
-
 .export reveal_init
 .export reveal_step
 .export reveal_row

@@ -11,8 +11,6 @@
 
 IRQ_VECTOR = $FFFE
 
-.import frame_work: absolute
-
 MUSIC_STEP_BAND_Y = SPRITE_Y + BAND_HEIGHT
 FRAME_END_BAND_Y = SPRITE_Y
 
@@ -59,7 +57,7 @@ FRAME_END_BAND_Y = SPRITE_Y
 ; (harmless when no timer fired; it masks interrupts itself) and restores interrupts
 ; with cli, which lets a raster interrupt preempt the band tasks, which must
 ; finish within the 24 lines before the next raster interrupt.
-.align no_cross_page_branch
+no_cross_page_branch
 .proc irq_entry
     pha
     bit VIC_IRQ_STATUS
@@ -95,7 +93,7 @@ raster_tasks:
 ; The same for the simple multiplexer, which is not cycle exact and so needs no particular cycle
 ; count from the entry. The music's waveform is written between its stores, which keep the
 ; interrupts masked for about 130 cycles.
-.align no_cross_page_branch
+no_cross_page_branch
 .proc irq_entry_simple
     pha
     bit VIC_IRQ_STATUS
@@ -113,7 +111,7 @@ raster_tasks:
     pha
     simple_sprite_irq
     bit CIA1_ICR
-    jmp raster_tasks
+    jmp irq_entry::raster_tasks
 .endproc
 
 ; X = the Y position the multiplexer has just moved the sprites to

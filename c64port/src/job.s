@@ -15,22 +15,6 @@ JOB_BUILT: .res 1
 
 .segment "CODE"
 
-.import morph_precompute: absolute
-.import split_precompute: absolute
-.import spin_precompute: absolute
-.import diamond_precompute: absolute
-.import drift_precompute: absolute
-.import drift_precompute_mirrored: absolute
-.import merge_precompute: absolute
-.import flower_precompute: absolute
-.import flower_march_render: absolute
-.import flower_between_precompute: absolute
-.import flower_dissolve_precompute: absolute
-.import flower_dissolve_convert: absolute
-.import flower_dissolve_copy: absolute
-.import DD_COPY: absolute
-.import cube_build_next: absolute
-
 .export job_init
 .export job_main
 .export build_request

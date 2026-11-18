@@ -57,9 +57,6 @@ DD_DST: .res 2
 DD_COPY: .res 1                  ; Nonzero while the chars of a frame wait to be copied (job_init clears it)
 .export DD_COPY
 
-.import flower_dissolve_kinds: absolute
-.import MUX_DISSOLVE: absolute
-
 .export flower_dissolve_tick
 .export flower_dissolve_copy
 .export flower_dissolve_convert

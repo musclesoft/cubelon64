@@ -2,6 +2,8 @@
 ;
 ; The VIC reads bank 1 ($4000-$7FFF): four screens, the charset and the sprite data.
 ; Screens A and C show chars, B and D only hold sprite pointers (see square_sprite_mux.s).
+.ifndef LAYOUT_INC
+LAYOUT_INC = 1
 
 SCREEN = $4000
 SCREEN_A = SCREEN
@@ -18,3 +20,4 @@ SPRITE = $6800                      ; The normal sprite, its partner at +$40
 SPRITE_REVERSE = $6880              ; The mirrored sprite, its partner at +$40
 SPRITE_POINTER_NORMAL = $A0         ; SPRITE / 64
 SPRITE_POINTER_MIRROR = $A2         ; SPRITE_REVERSE / 64
+.endif

@@ -37,6 +37,12 @@ type Assembler struct {
 	expansions        int // macro expansions so far in this pass, numbers their local label scopes
 	countdown         *countdownCheck
 
+	scope        []string        // names of the open .proc scopes, outermost first
+	defined      map[string]bool // symbols defined so far in this pass, which is what .ifdef and the zero page rule see
+	conditions   []condition     // open .ifdef and .ifndef blocks
+	inPass2      bool
+	aliasSegment map[string]string // the segment of the symbol a constant is defined as, like CIA1_PRB = HARNESS_PRB_SIM
+
 	noCrossProcs []*noCrossProc // procs marked with .align no_cross_page_branch, in source order
 	noCrossPhase int
 	noCrossIndex int
@@ -146,6 +152,8 @@ func (a *Assembler) AssembleFile(path string) error {
 	}
 	a.lastLabel = ""
 	a.procDepth = 0
+	a.resetScopes()
+	a.inPass2 = true
 	a.inMacro = false // Reset macro state for pass 2
 	a.expansions = 0
 	a.countdown = newCountdownCheck()
@@ -168,9 +176,12 @@ func (a *Assembler) runPass1(path string, data []byte) error {
 	a.expansions = 0
 	a.lastLabel = ""
 	a.procDepth = 0
+	a.resetScopes()
+	a.inPass2 = false
 	a.processed = make(map[string]bool)
 	a.symbols = make(map[string]int)
 	a.symbolSegment = make(map[string]string)
+	a.aliasSegment = make(map[string]string)
 	a.currentSeg = a.segments["CODE"]
 	a.initSegmentAddresses()
 	if a.currentSeg != nil {
@@ -492,6 +503,16 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 		// Track current file for better error messages
 		_ = path
 
+		if !a.inMacro {
+			skipped, err := a.conditional(stmt)
+			if err != nil {
+				return err
+			}
+			if skipped {
+				continue
+			}
+		}
+
 		// Check if we're inside a macro definition
 		if a.inMacro {
 			// Only allow .endmacro inside macro definitions
@@ -518,19 +539,14 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 		switch s := stmt.(type) {
 		case *LabelStmt:
 			// Register label with current PC
-			label := s.Name
-			if strings.HasPrefix(label, "@") {
-				// Local label - prefix with last global label
-				if a.lastLabel == "" {
-					return fmt.Errorf("local label %s without preceding global label", label)
-				}
-				label = a.lastLabel + label
-			} else if a.procDepth == 0 {
-				a.lastLabel = label
+			label, err := a.labelName(s.Name)
+			if err != nil {
+				return err
 			}
 			if err := a.defineSymbol(label, a.pc); err != nil {
 				return err
 			}
+			a.defined[label] = true
 			// Track which segment this symbol belongs to
 			if a.currentSeg != nil {
 				a.symbolSegment[label] = a.currentSeg.Name
@@ -608,11 +624,13 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 			case ".proc":
 				// .proc creates a label and sets scope for local labels
 				if len(s.Args) > 0 {
-					procName := s.Args[0]
+					procName := a.qualify(s.Args[0])
 					if err := a.defineSymbol(procName, a.pc); err != nil {
 						return err
 					}
+					a.defined[procName] = true
 					a.lastLabel = procName
+					a.scope = append(a.scope, s.Args[0])
 					a.procDepth++
 					if err := a.noCrossProcStart(a.pc); err != nil {
 						return err
@@ -625,6 +643,7 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 			case ".endproc":
 				a.noCrossProcEnd()
 				a.procDepth--
+				a.scope = a.scope[:len(a.scope)-1]
 			case ".macro":
 				a.inMacro = true
 				a.macroName = strings.ToUpper(s.Args[0])
@@ -642,9 +661,11 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 			if err != nil {
 				return err
 			}
-			if err := a.defineSymbol(s.Name, val); err != nil {
+			if err := a.defineSymbol(a.qualify(s.Name), val); err != nil {
 				return err
 			}
+			a.defined[a.qualify(s.Name)] = true
+			a.recordAlias(a.qualify(s.Name), s.Value)
 
 		case *InstructionStmt:
 			// Estimate instruction size
@@ -672,7 +693,6 @@ func (a *Assembler) pass1Statements(path string, next func() (Statement, error))
 func (a *Assembler) pass2(path string, data []byte) error {
 	lexer := NewLexer(strings.NewReader(string(data)))
 	parser := NewParser(lexer)
-	a.lastLabel = ""
 	return a.pass2Statements(path, parser.NextStatement)
 }
 
@@ -684,6 +704,16 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 		}
 		if stmt == nil {
 			break
+		}
+
+		if !a.inMacro {
+			skipped, err := a.conditional(stmt)
+			if err != nil {
+				return err
+			}
+			if skipped {
+				continue
+			}
 		}
 
 		// Check if we're inside a macro definition
@@ -711,13 +741,11 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 
 		switch s := stmt.(type) {
 		case *LabelStmt:
-			if !strings.HasPrefix(s.Name, "@") && a.procDepth == 0 {
-				a.lastLabel = s.Name
+			label, err := a.labelName(s.Name)
+			if err != nil {
+				return err
 			}
-			label := s.Name
-			if strings.HasPrefix(label, "@") {
-				label = a.lastLabel + label
-			}
+			a.defined[label] = true
 			a.countdown.label(label)
 			if a.currentSeg != nil && a.emitsBytes(a.currentSeg.Name) {
 				here := a.currentSeg.Start + len(a.currentSeg.Data)
@@ -835,9 +863,10 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			case ".proc":
 				// .proc creates a label and sets scope for local labels
 				if len(s.Args) > 0 {
-					procName := s.Args[0]
-					// Symbol already defined in pass1, just set lastLabel for local label scope
+					procName := a.qualify(s.Args[0])
+					a.defined[procName] = true
 					a.lastLabel = procName
+					a.scope = append(a.scope, s.Args[0])
 					a.procDepth++
 					if err := a.noCrossProcStart(a.currentSeg.Start + len(a.currentSeg.Data)); err != nil {
 						return err
@@ -846,6 +875,7 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			case ".endproc":
 				a.noCrossProcEnd()
 				a.procDepth--
+				a.scope = a.scope[:len(a.scope)-1]
 			case ".import", ".export":
 				// Already processed in pass1, ignore in pass2
 			case ".macro":
@@ -866,7 +896,8 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			if err != nil {
 				return err
 			}
-			a.symbols[s.Name] = val
+			a.symbols[a.qualify(s.Name)] = val
+			a.defined[a.qualify(s.Name)] = true
 
 		case *InstructionStmt:
 			if err := a.checkNoCrossBranch(s); err != nil {
@@ -875,6 +906,8 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			target := s.Operand
 			if strings.HasPrefix(target, "@") {
 				target = a.lastLabel + target
+			} else if qualified, ok := a.resolveSymbol(target); ok {
+				target = qualified
 			}
 			if err := a.countdown.instruction(s, target, a.evalExpr); err != nil {
 				return err
@@ -1121,12 +1154,137 @@ func (a *Assembler) evalExpr(expr string) (int, error) {
 		symbol = a.lastLabel + symbol
 	}
 
-	// Check for symbol
-	if val, ok := a.symbols[symbol]; ok {
-		return val, nil
+	if symbol == "*" {
+		return a.programCounter(), nil
+	}
+
+	if qualified, ok := a.resolveSymbol(symbol); ok {
+		return a.symbols[qualified], nil
 	}
 
 	return 0, fmt.Errorf("undefined symbol or expression: %s", expr)
+}
+
+type condition struct {
+	active       bool
+	parentActive bool
+	taken        bool
+}
+
+func (a *Assembler) conditional(stmt Statement) (bool, error) {
+	directive, isDirective := stmt.(*DirectiveStmt)
+	if !isDirective {
+		return !a.conditionsActive(), nil
+	}
+	switch directive.Name {
+	case ".ifdef", ".ifndef":
+		if len(directive.Args) != 1 {
+			return false, fmt.Errorf("%s takes one symbol", directive.Name)
+		}
+		holds := a.isDefined(directive.Args[0]) == (directive.Name == ".ifdef")
+		parentActive := a.conditionsActive()
+		a.conditions = append(a.conditions, condition{active: parentActive && holds, parentActive: parentActive, taken: holds})
+		return true, nil
+	case ".else":
+		if len(a.conditions) == 0 {
+			return false, fmt.Errorf(".else without .ifdef or .ifndef")
+		}
+		top := &a.conditions[len(a.conditions)-1]
+		top.active = top.parentActive && !top.taken
+		top.taken = true
+		return true, nil
+	case ".endif":
+		if len(a.conditions) == 0 {
+			return false, fmt.Errorf(".endif without .ifdef or .ifndef")
+		}
+		a.conditions = a.conditions[:len(a.conditions)-1]
+		return true, nil
+	}
+	return !a.conditionsActive(), nil
+}
+
+func (a *Assembler) conditionsActive() bool {
+	return len(a.conditions) == 0 || a.conditions[len(a.conditions)-1].active
+}
+
+func (a *Assembler) isDefined(name string) bool {
+	for depth := len(a.scope); depth >= 0; depth-- {
+		candidate := name
+		if depth > 0 {
+			candidate = strings.Join(a.scope[:depth], "::") + "::" + name
+		}
+		if a.defined[candidate] {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Assembler) recordAlias(name, expression string) {
+	if segment, aliases := a.segmentOfFirstSymbol(expression); aliases {
+		a.aliasSegment[name] = segment
+	}
+}
+
+func (a *Assembler) segmentOfFirstSymbol(expression string) (string, bool) {
+	name := strings.TrimLeft(strings.TrimSpace(expression), "#<> (")
+	if end := strings.IndexAny(name, "+-*/) "); end >= 0 {
+		name = name[:end]
+	}
+	qualified, known := a.resolveSymbol(name)
+	if !known {
+		return "", false
+	}
+	if segment, ok := a.symbolSegment[qualified]; ok {
+		return segment, true
+	}
+	segment, ok := a.aliasSegment[qualified]
+	return segment, ok
+}
+
+func (a *Assembler) programCounter() int {
+	if a.inPass2 {
+		return a.currentSeg.Start + len(a.currentSeg.Data)
+	}
+	return a.pc
+}
+
+func (a *Assembler) resetScopes() {
+	a.scope = nil
+	a.defined = make(map[string]bool)
+	a.conditions = nil
+}
+
+func (a *Assembler) qualify(name string) string {
+	if len(a.scope) == 0 {
+		return name
+	}
+	return strings.Join(a.scope, "::") + "::" + name
+}
+
+func (a *Assembler) labelName(name string) (string, error) {
+	if strings.HasPrefix(name, "@") {
+		if a.lastLabel == "" {
+			return "", fmt.Errorf("local label %s without preceding global label", name)
+		}
+		return a.lastLabel + name, nil
+	}
+	label := a.qualify(name)
+	a.lastLabel = label
+	return label, nil
+}
+
+func (a *Assembler) resolveSymbol(name string) (string, bool) {
+	for depth := len(a.scope); depth >= 0; depth-- {
+		candidate := name
+		if depth > 0 {
+			candidate = strings.Join(a.scope[:depth], "::") + "::" + name
+		}
+		if _, ok := a.symbols[candidate]; ok {
+			return candidate, true
+		}
+	}
+	return "", false
 }
 
 // emitsBytes tells whether the segment's bytes end up in Data, which the segments of reserved

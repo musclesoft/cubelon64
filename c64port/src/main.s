@@ -1,37 +1,4 @@
 ; External functions
-.import precompute_frames: absolute
-.import copy_frame_to_charset: absolute
-.import sequencer_init: absolute
-.import sequencer_tick: absolute
-.import init_bit_reverse_table: absolute
-.import clear_cia: absolute
-.import clear_vic: absolute
-.import init_vic: absolute
-.import sprite_multiplex_init: absolute
-.import irq_init: absolute
-.import mux_select: absolute
-.import simple_mux_init: absolute
-.import reveal_init: absolute
-.import reveal_step: absolute
-.import morph_step: absolute
-.import split_step: absolute
-.import job_init: absolute
-.import job_main: absolute
-.import spin_step: absolute
-.import spin_step_mirrored: absolute
-.import checker_step: absolute
-.import diamond_step: absolute
-.import drift_step: absolute
-.import merge_step: absolute
-.import flower_dissolve_tick: absolute
-.import flower_step: absolute
-.import build_request: absolute
-.import cube_build_init: absolute
-.import cube_prepare: absolute
-.import cube_move: absolute
-.import cube_setup: absolute
-.import cube_step: absolute
-.import reveal_row: absolute
 
 ; Include shared zero page variables
 .include "include/shared.inc"

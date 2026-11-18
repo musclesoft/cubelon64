@@ -65,11 +65,6 @@ CUBE_ROW_START: .res 1
 
 .segment "CUBECODE"
 
-.import CUBE_IMAGE_LOW: absolute
-.import CUBE_IMAGE_HIGH: absolute
-.import BIT_REVERSE_TABLE: absolute
-.import SIMPLE_POINTERS: absolute
-
 .export cube_prepare
 .export cube_setup
 .export cube_step

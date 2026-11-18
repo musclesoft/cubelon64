@@ -1,5 +1,7 @@
 ; sid.inc - SID chip register definitions for C64
 ; MOS 6581/8580 Sound Interface Device
+.ifndef SID_INC
+SID_INC = 1
 
 ; ═══════════════════════════════════════════════════════════════════════════
 ; SID Base Address
@@ -77,3 +79,4 @@ SID_ENV3       = SID + $1C      ; Voice 3 envelope output
 ; Writes are ignored
 ; ═══════════════════════════════════════════════════════════════════════════
 SID_UNUSED     = SID + $1D
+.endif

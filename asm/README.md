@@ -13,10 +13,14 @@ A single-pass assembler for 6502 code with built-in assertion support for testin
 - ✅ Expressions: `+`, `-`, `*`, `/`, parentheses
 - ✅ Low/high byte operators: `#<`, `#>`
 - ✅ `.include` directive (inline file inclusion)
-- ✅ `.import`/`.export` (tracked but not enforced)
+- ✅ `.import`/`.export` (tracked but not enforced; the sources leave out `.import`, since ca65 rejects an import of a symbol the same unit defines)
 - ✅ Segments: CODE, RODATA, DATA, BSS, ZEROPAGE, LOADADDR; segments the config defines are laid out in the order of their memory region's address, then by name (the order of the file); a segment with `load = A|B|C` may go into any of those regions (a pool): after all the others are placed, the pooled segments go into the first region of their pool they fit, the largest first, so that many small pieces fill the gaps between the other segments
 - ✅ Data directives: `.byte`, `.word`, `.res`
-- ✅ `.align no_cross_page_branch` directly before a `.proc`: pads the proc by the fewest bytes (0 to 255) that keep every branch inside it from crossing a page, since a taken branch to another page costs an extra cycle. Branches to labels outside the proc are not checked. Pass 2 fails if a marked proc still has a crossing branch.
+- ✅ `.proc`/`.endproc` scope their labels and constants like ca65: a name is looked up in the open procs from the innermost out, and `proc::name` reaches into a proc from outside. A plain label inside a proc, like any other, starts a new scope for the `@` labels
+- ✅ `.ifdef`, `.ifndef`, `.else` and `.endif` test whether a symbol is defined so far in the source order, which is what the include guards of `include/*.inc` use
+- ✅ `*` in an expression is the address of the current instruction (`bvc *+3`)
+- ✅ Zero page addressing as in ca65: for a symbol of the `ZEROPAGE` segment, a number below $100 and a constant below $100 that is defined before the instruction, when the instruction has the zero page mode. Every other operand, a forward reference included, is absolute
+- ✅ `no_cross_page_branch` (an empty macro for ca65) or `.align no_cross_page_branch` directly before a `.proc`: pads the proc by the fewest bytes (0 to 255) that keep every branch inside it from crossing a page, since a taken branch to another page costs an extra cycle. Branches to labels outside the proc are not checked. Pass 2 fails if a marked proc still has a crossing branch.
 
 ### Assertions (New!)
 
@@ -40,10 +44,9 @@ A single-pass assembler for 6502 code with built-in assertion support for testin
 ### Not Yet Supported
 
 - ❌ Unnamed labels (`:+`, `:-`)
-- ❌ `.proc`/`.endproc` scoping (ignored, but won't error)
 - ❌ `.macro` parameters (parameterless macros work)
 - ❌ Complex expression operators (`<<`, `>>`, `&`, `|`, `^`)
-- ❌ `.ifdef`/`.ifndef` conditionals
+- ❌ `.if` with expressions
 - ❌ `.repeat` loops
 
 ### Workarounds

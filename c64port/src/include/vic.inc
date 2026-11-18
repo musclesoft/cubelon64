@@ -1,5 +1,7 @@
 ; vic.inc - VIC-II chip register definitions for C64
 ; Commodore 64 Video Interface Controller (VIC-II) memory-mapped registers
+.ifndef VIC_INC
+VIC_INC = 1
 
 ; ═══════════════════════════════════════════════════════════════════════════
 ; VIC-II Base Address
@@ -130,3 +132,4 @@ COLOR_MID_GREY    = 12
 COLOR_LIGHT_GREEN = 13
 COLOR_LIGHT_BLUE  = 14
 COLOR_LIGHT_GREY  = 15
+.endif

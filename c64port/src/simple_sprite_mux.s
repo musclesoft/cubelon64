@@ -26,13 +26,6 @@ MUX_DISSOLVE: .res 1                ; Nonzero from the frame before the flower's
 
 .segment "CODE"
 
-.import sequencer_shows_cubes: absolute
-.import sequencer_shows_cube3d: absolute
-.import CUBE_SQUARE_POINTER: absolute
-.import irq_use_simple: absolute
-.import irq_use_gapless: absolute
-.import copy_frame_to_charset: absolute
-
 .export mux_select
 .export SIMPLE_POINTERS
 .export MUX_DISSOLVE

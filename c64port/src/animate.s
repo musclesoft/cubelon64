@@ -73,9 +73,6 @@ MORPH_PETAL: .res 128
 .segment "CODE"
 
 ; External functions
-.import calc_rotation: absolute
-.import render_quad: absolute
-.import BIT_REVERSE_TABLE: absolute
 
 ; Export animation functions
 .export precompute_frames

@@ -198,29 +198,6 @@ DS_AVERAGE = DISSOLVE_VARS + 56
 DS_PETAL = DISSOLVE_VARS + 55
 FLOWER_DISSOLVE = FLOWER_VARS + 151
 
-
-
-.import store_image: absolute
-.import image_address: absolute
-.import show_images: absolute
-.import store_image: absolute
-.import sprite_image_index: absolute
-.import SHOW_IMAGE_A: absolute
-.import SHOW_IMAGE_B: absolute
-.import TILE_SRC_PTR: absolute
-.import flower_circle: absolute
-.import flower_square_masks: absolute
-.import flower_dissolve_records: absolute
-.import flower_dissolve_steps: absolute
-.import flower_records: absolute
-.import flower_march_records: absolute
-.import flower_between_records: absolute
-.import flower_march_between_records: absolute
-.import flower_march_between_shifts: absolute
-.import flower_march_shifts: absolute
-.import flower_march_sources: absolute
-.import BIT_REVERSE_TABLE: absolute
-
 .export flower_precompute
 .export flower_dissolve_precompute
 .export flower_step

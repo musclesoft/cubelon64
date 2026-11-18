@@ -93,10 +93,6 @@ CUBE_DELTA: .res 16
 
 .segment "CUBECODE"
 
-.import cube_changes: absolute
-.import cube_start_state: absolute
-.import mul16x8: absolute
-
 .export cube_render_init
 .export cube_render_image
 .export quad_edges

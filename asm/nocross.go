@@ -13,6 +13,7 @@ type noCrossBranch struct {
 	next    int
 	operand string
 	scope   string
+	procs   []string
 }
 
 type noCrossProc struct {
@@ -95,6 +96,7 @@ func (a *Assembler) noCrossRecordBranch(inst *InstructionStmt) {
 			next:    a.pc + 2,
 			operand: inst.Operand,
 			scope:   a.lastLabel,
+			procs:   append([]string(nil), a.scope...),
 		})
 	}
 }
@@ -103,6 +105,7 @@ func (a *Assembler) resolveNoCrossBranches() error {
 	for _, proc := range a.noCrossProcs {
 		for _, branch := range proc.branches {
 			a.lastLabel = branch.scope
+			a.scope = branch.procs
 			target, err := a.evalExpr(branch.operand)
 			if err != nil {
 				return fmt.Errorf("resolving branch target %s: %w", branch.operand, err)

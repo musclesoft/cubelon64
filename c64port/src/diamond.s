@@ -24,23 +24,6 @@ DIAMOND_BUILD_STATE: .res 1
 
 .segment "EARLYCODE"
 
-.import store_pair: absolute
-.import show_state_pair: absolute
-.import split_step: absolute
-.import fill_lower_half: absolute
-.import transpose_tile: absolute
-.import mirror_column: absolute
-.import BIT_REVERSE_TABLE: absolute
-.import TILE_SRC_PTR: absolute
-.import SPIN_DATA_PTR: absolute
-.import delta_start: absolute
-.import delta_state: absolute
-.import SPIN_MASK_OFFSET: absolute
-.import SPIN_BLOCK: absolute
-.import SPIN_TILE: absolute
-.import SPIN_TRANSPOSED: absolute
-.import diamond_quarter_tiles: absolute
-
 .export diamond_precompute
 .export expand_quarter_tile
 .export diamond_step

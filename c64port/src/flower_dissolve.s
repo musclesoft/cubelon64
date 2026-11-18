@@ -11,8 +11,6 @@
 .include "include/shared_imports.inc"
 .include "include/tile.inc"
 
-.import flower_square_masks: absolute
-
 .export flower_count_span
 
 ; ─── Render the images 0-22 of the dissolve ───────────

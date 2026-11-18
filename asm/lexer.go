@@ -84,6 +84,14 @@ func (l *Lexer) peekChar() rune {
 	return rune(bytes[0])
 }
 
+func (l *Lexer) startsScopeSeparator() bool {
+	if l.ch != ':' {
+		return false
+	}
+	next, err := l.reader.Peek(2)
+	return err == nil && len(next) == 2 && next[0] == ':' && (unicode.IsLetter(rune(next[1])) || next[1] == '_')
+}
+
 func (l *Lexer) skipWhitespace() {
 	for !l.eof && (l.ch == ' ' || l.ch == '\t' || l.ch == '\r') {
 		l.readChar()
@@ -117,7 +125,16 @@ func (l *Lexer) readIdentifier() string {
 
 	// Identifiers can start with letter, _, or @
 	// @ is for local labels
-	for !l.eof && (unicode.IsLetter(l.ch) || unicode.IsDigit(l.ch) || l.ch == '_' || l.ch == '@') {
+	for !l.eof {
+		if l.startsScopeSeparator() {
+			sb.WriteString("::")
+			l.readChar()
+			l.readChar()
+			continue
+		}
+		if !(unicode.IsLetter(l.ch) || unicode.IsDigit(l.ch) || l.ch == '_' || l.ch == '@') {
+			break
+		}
 		sb.WriteRune(l.ch)
 		l.readChar()
 	}

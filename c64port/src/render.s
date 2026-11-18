@@ -28,13 +28,8 @@ RENDER_ROW_PTR: .res 2
 .segment "CODE"
 
 ; Import the edge walk
-.import quad_edges: absolute
-.import CUBE_FOUND: absolute
-.import CUBE_X1: absolute
-.import CUBE_X2: absolute
 
 ; Import animation data
-.import PRECOMPUTED_FRAMES: absolute
 
 ; Render a filled quad with the cube's edge walk and a bufferless 2x2 supersample
 ; Input: corner0-corner3 coordinates in Fixed88 format (calculated by calc_rotation)

@@ -52,19 +52,6 @@ SPIN_MIRRORED_IMAGES: .res SPIN_IMAGE_COUNT * IMAGE_BYTES
 
 .segment "EARLYCODE"
 
-.import store_image: absolute
-.import store_tile_image: absolute
-.import store_mirrored_image: absolute
-.import fill_lower_half: absolute
-.import image_address: absolute
-.import show_images: absolute
-.import TILE_SRC_PTR: absolute
-.import SHOW_IMAGE_A: absolute
-.import SHOW_IMAGE_B: absolute
-.import mirror_column: absolute
-.import BIT_REVERSE_TABLE: absolute
-.import spin_half_tiles: absolute
-
 .export spin_precompute
 .export expand_half_tile
 .export transpose_tile
