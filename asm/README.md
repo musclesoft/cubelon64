@@ -24,7 +24,7 @@ A single-pass assembler for 6502 code with built-in assertion support for testin
 - ✅ `.assert SYMBOL "file.bin" LENGTH [OFFSET]` - compare memory with file
 - ✅ `.assert_if COND_SYMBOL COND_VALUE ...` - conditional assertions
 - ✅ `assert_flag FLAG, VALUE` - the next instruction must run with status flag C, Z, I, D, V or N at 0 or 1 (an empty macro for ca65, like `assert_if`)
-- ✅ `assert_reg REGISTER, #VALUE` - the next instruction must run with register A, X or Y holding the immediate value, written as in `LDA #VALUE` (an empty macro for ca65). Like every assertion it belongs to the address of the next instruction, so a loop label right after it makes it run on every pass
+- ✅ `assert_reg REGISTER, #VALUE` or `assert_reg REGISTER, REGISTER` - the next instruction must run with register A, X or Y holding the immediate value, written as in `LDA #VALUE`, or the value of another register (an empty macro for ca65). Like every assertion it belongs to the address of the next instruction, so a loop label right after it makes it run on every pass
 - ✅ Generates `.prg.meta.json` with assertion metadata
 - ✅ Position-based: assertions fire _before_ next instruction
 

@@ -19,25 +19,27 @@ var errConditionNotMet = errors.New("condition not met")
 
 // MetaAssertion represents an assertion from the .meta.json file
 type MetaAssertion struct {
-	Address      int    `json:"address"`
-	MemoryAddr   int    `json:"memory_addr"`
-	Type         string `json:"type"` // "memory", "value", "flag" or "register"
-	ExpectedFile string `json:"expected_file,omitempty"`
-	Length       int    `json:"length,omitempty"`
-	FileOffset   int    `json:"file_offset,omitempty"`
-	ExpectedVal  *int   `json:"expected_value,omitempty"`
-	Flag         string `json:"flag,omitempty"`
-	Register     string `json:"register,omitempty"`
-	CondSymbol   string `json:"cond_symbol,omitempty"`
-	CondValue    *int   `json:"cond_value,omitempty"`
+	Address        int    `json:"address"`
+	MemoryAddr     int    `json:"memory_addr"`
+	Type           string `json:"type"` // "memory", "value", "flag" or "register"
+	ExpectedFile   string `json:"expected_file,omitempty"`
+	Length         int    `json:"length,omitempty"`
+	FileOffset     int    `json:"file_offset,omitempty"`
+	ExpectedVal    *int   `json:"expected_value,omitempty"`
+	Flag           string `json:"flag,omitempty"`
+	Register       string `json:"register,omitempty"`
+	SourceRegister string `json:"source_register,omitempty"`
+	CondSymbol     string `json:"cond_symbol,omitempty"`
+	CondValue      *int   `json:"cond_value,omitempty"`
 }
 
 // Metadata holds assertion and symbol data from .meta.json
 type Metadata struct {
-	Assertions     map[uint16][]MetaAssertion // Indexed by PC for fast lookup
-	FlagSetters    []SourceInstruction
-	ImmediateLoads []SourceInstruction
-	Symbols        map[string]int `json:"symbols"`
+	Assertions        map[uint16][]MetaAssertion // Indexed by PC for fast lookup
+	FlagSetters       []SourceInstruction
+	ImmediateLoads    []SourceInstruction
+	RegisterTransfers []SourceInstruction
+	Symbols           map[string]int `json:"symbols"`
 }
 
 // AssertionChecker manages runtime assertion checking
@@ -45,7 +47,7 @@ type AssertionChecker struct {
 	Meta           *Metadata
 	BaseDir        string
 	PassCount      int
-	CheckedAsserts map[string]bool           // Track which assertions (PC+condition) we've checked
+	CheckedAsserts map[string]bool              // Track which assertions (PC+condition) we've checked
 	ReachedSeen    map[reachedAssertionKey]bool // flag and register assertions reached at least once
 }
 
@@ -65,10 +67,11 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 
 	// Parse JSON with string keys first
 	var rawMeta struct {
-		Assertions     map[string][]MetaAssertion `json:"assertions"`
-		FlagSetters    []SourceInstruction        `json:"flag_setters"`
-		ImmediateLoads []SourceInstruction        `json:"immediate_loads"`
-		Symbols        map[string]int             `json:"symbols"`
+		Assertions        map[string][]MetaAssertion `json:"assertions"`
+		FlagSetters       []SourceInstruction        `json:"flag_setters"`
+		ImmediateLoads    []SourceInstruction        `json:"immediate_loads"`
+		RegisterTransfers []SourceInstruction        `json:"register_transfers"`
+		Symbols           map[string]int             `json:"symbols"`
 	}
 	if err := json.Unmarshal(data, &rawMeta); err != nil {
 		return nil, fmt.Errorf("parsing metadata: %w", err)
@@ -76,10 +79,11 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 
 	// Convert assertion keys from hex strings to uint16 for fast lookup
 	meta := &Metadata{
-		Assertions:     make(map[uint16][]MetaAssertion),
-		FlagSetters:    rawMeta.FlagSetters,
-		ImmediateLoads: rawMeta.ImmediateLoads,
-		Symbols:        rawMeta.Symbols,
+		Assertions:        make(map[uint16][]MetaAssertion),
+		FlagSetters:       rawMeta.FlagSetters,
+		ImmediateLoads:    rawMeta.ImmediateLoads,
+		RegisterTransfers: rawMeta.RegisterTransfers,
+		Symbols:           rawMeta.Symbols,
 	}
 
 	for addrStr, assertions := range rawMeta.Assertions {
@@ -209,26 +213,37 @@ func (ac *AssertionChecker) checkFlag(pc uint16, index int, assertion *MetaAsser
 }
 
 // checkRegister panics whenever the instruction at pc is about to run with the asserted register
-// holding another value. Like checkFlag it runs on every execution.
+// holding another value than expected: the immediate value, or the value of the source register.
+// Like checkFlag it runs on every execution.
 func (ac *AssertionChecker) checkRegister(pc uint16, index int, assertion *MetaAssertion, cpu *m6502.CPU) {
+	actual := registerValue(pc, assertion.Register, cpu)
+	if assertion.SourceRegister != "" {
+		expected := registerValue(pc, assertion.SourceRegister, cpu)
+		if actual != expected {
+			panic(fmt.Sprintf("assertion failed at PC=$%04X: executed with register %s = $%02X, expected the value $%02X of register %s", pc, assertion.Register, actual, expected, assertion.SourceRegister))
+		}
+		ac.markReached(pc, index)
+		return
+	}
 	if assertion.ExpectedVal == nil {
 		panic(fmt.Sprintf("register assertion at PC=$%04X is missing its value", pc))
-	}
-	var actual byte
-	switch assertion.Register {
-	case "A":
-		actual = cpu.A
-	case "X":
-		actual = cpu.X
-	case "Y":
-		actual = cpu.Y
-	default:
-		panic(fmt.Sprintf("register assertion at PC=$%04X has the unknown register %q", pc, assertion.Register))
 	}
 	if int(actual) != *assertion.ExpectedVal {
 		panic(fmt.Sprintf("assertion failed at PC=$%04X: executed with register %s = $%02X, expected $%02X", pc, assertion.Register, actual, *assertion.ExpectedVal))
 	}
 	ac.markReached(pc, index)
+}
+
+func registerValue(pc uint16, name string, cpu *m6502.CPU) byte {
+	switch name {
+	case "A":
+		return cpu.A
+	case "X":
+		return cpu.X
+	case "Y":
+		return cpu.Y
+	}
+	panic(fmt.Sprintf("register assertion at PC=$%04X has the unknown register %q", pc, name))
 }
 
 func (ac *AssertionChecker) markReached(pc uint16, index int) {
@@ -569,6 +584,102 @@ func (a *ImmediateLoadAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
 	if cpu.P&(m6502.FlagN|m6502.FlagZ) != loadFlags(value) {
 		stats.flagsChanged++
 	}
+}
+
+type registerTransferEffect struct {
+	source int
+	target int
+}
+
+var registerTransferEffects = map[byte]registerTransferEffect{
+	0x8A: {registerX, registerA},
+	0x98: {registerY, registerA},
+	0xA8: {registerA, registerY},
+	0xAA: {registerA, registerX},
+}
+
+var registerNames = [registerCount]string{registerA: "A", registerX: "X", registerY: "Y"}
+
+func registerOf(cpu *m6502.CPU, register int) byte {
+	switch register {
+	case registerA:
+		return cpu.A
+	case registerX:
+		return cpu.X
+	}
+	return cpu.Y
+}
+
+type registerTransferStats struct {
+	effect       registerTransferEffect
+	executions   int
+	redundant    int
+	flagsChanged int
+}
+
+// RegisterTransferAnalyzer counts for every executed TAX, TAY, TXA and TYA how often the target
+// already held the value, and suggests replacing those that always did with assert_reg. A transfer
+// into a register nothing has written yet is never redundant, as for ImmediateLoadAnalyzer.
+type RegisterTransferAnalyzer struct {
+	transfers map[uint16]SourceInstruction
+	stats     map[uint16]*registerTransferStats
+	assigned  [registerCount]bool
+}
+
+func NewRegisterTransferAnalyzer(transfers []SourceInstruction) *RegisterTransferAnalyzer {
+	return &RegisterTransferAnalyzer{
+		transfers: indexByAddress(transfers),
+		stats:     make(map[uint16]*registerTransferStats),
+	}
+}
+
+func (a *RegisterTransferAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
+	written := registerWrittenBy[opcode]
+	if written == registerNone {
+		return
+	}
+	defer func() { a.assigned[written] = true }()
+	effect, isTransfer := registerTransferEffects[opcode]
+	if !isTransfer {
+		return
+	}
+	stats, ok := a.stats[cpu.PC]
+	if !ok {
+		stats = &registerTransferStats{effect: effect}
+		a.stats[cpu.PC] = stats
+	}
+	stats.executions++
+	value := registerOf(cpu, effect.source)
+	if registerOf(cpu, effect.target) != value || !a.assigned[effect.target] {
+		return
+	}
+	stats.redundant++
+	if cpu.P&(m6502.FlagN|m6502.FlagZ) != loadFlags(value) {
+		stats.flagsChanged++
+	}
+}
+
+func (a *RegisterTransferAnalyzer) Suggestions() []string {
+	addresses := sortedAddresses(a.stats, func(stats *registerTransferStats) bool { return stats.redundant == stats.executions })
+	suggestions := make([]string, len(addresses))
+	for i, pc := range addresses {
+		suggestions[i] = a.suggestion(pc)
+	}
+	return suggestions
+}
+
+func (a *RegisterTransferAnalyzer) suggestion(pc uint16) string {
+	stats := a.stats[pc]
+	transfer, known := a.transfers[pc]
+	if !known {
+		return fmt.Sprintf("$%04X: register transfer without a source location in the metadata never changed its register (%d executions)", pc, stats.executions)
+	}
+	flags := "N and Z unchanged too"
+	if stats.flagsChanged > 0 {
+		flags = fmt.Sprintf("N or Z differed in %d executions: keep the transfer if they are read", stats.flagsChanged)
+	}
+	target, source := registerNames[stats.effect.target], registerNames[stats.effect.source]
+	return fmt.Sprintf("%s: replace %s with assert_reg %s, %s (the registers held the same value in all %d executions; %s)", transfer.location(), transfer.Mnemonic, target, source, stats.executions, flags)
 }
 
 func loadFlags(value byte) byte {

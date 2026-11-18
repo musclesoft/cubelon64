@@ -10,29 +10,30 @@ import (
 )
 
 type Assembler struct {
-	config         *Config
-	baseDir        string
-	symbols        map[string]int    // symbol name -> address
-	symbolSegment  map[string]string // symbol name -> segment name
-	imports        map[string]bool
-	exports        map[string]bool
-	segments       map[string]*Segment
-	floating       []string // segments not in the config, laid out after DATA in first-use order
-	currentSeg     *Segment
-	pc             int    // program counter
-	lastLabel      string // for local labels
-	procDepth      int    // open .proc scopes: their plain labels leave the local label scope alone
-	processed      map[string]bool
-	assertions     []Assertion         // assertions with their trigger addresses
-	flagSetters    []SourceInstruction // every CLC, SEC, CLI and SEI with its source location
-	immediateLoads []SourceInstruction // every LDA, LDX and LDY immediate with its source location
-	files          []string            // list of files to assemble
-	inMacro        bool                // tracking if inside a .macro definition
-	macroName      string              // upper case name of the macro being defined
-	macroBody      []Statement         // statements of the macro being defined
-	macros         map[string][]Statement
-	expansions     int // macro expansions so far in this pass, numbers their local label scopes
-	countdown      *countdownCheck
+	config            *Config
+	baseDir           string
+	symbols           map[string]int    // symbol name -> address
+	symbolSegment     map[string]string // symbol name -> segment name
+	imports           map[string]bool
+	exports           map[string]bool
+	segments          map[string]*Segment
+	floating          []string // segments not in the config, laid out after DATA in first-use order
+	currentSeg        *Segment
+	pc                int    // program counter
+	lastLabel         string // for local labels
+	procDepth         int    // open .proc scopes: their plain labels leave the local label scope alone
+	processed         map[string]bool
+	assertions        []Assertion         // assertions with their trigger addresses
+	flagSetters       []SourceInstruction // every CLC, SEC, CLI and SEI with its source location
+	immediateLoads    []SourceInstruction // every LDA, LDX and LDY immediate with its source location
+	registerTransfers []SourceInstruction // every TAX, TAY, TXA and TYA with its source location
+	files             []string            // list of files to assemble
+	inMacro           bool                // tracking if inside a .macro definition
+	macroName         string              // upper case name of the macro being defined
+	macroBody         []Statement         // statements of the macro being defined
+	macros            map[string][]Statement
+	expansions        int // macro expansions so far in this pass, numbers their local label scopes
+	countdown         *countdownCheck
 
 	noCrossProcs []*noCrossProc // procs marked with .align no_cross_page_branch, in source order
 	noCrossPhase int
@@ -42,17 +43,18 @@ type Assembler struct {
 }
 
 type Assertion struct {
-	Address      int    `json:"address"`
-	MemoryAddr   int    `json:"memory_addr"` // Evaluated address to check
-	Type         string `json:"type"`        // "memory", "value", "flag" or "register"
-	ExpectedFile string `json:"expected_file,omitempty"`
-	Length       int    `json:"length,omitempty"`
-	FileOffset   int    `json:"file_offset,omitempty"`
-	ExpectedVal  *int   `json:"expected_value,omitempty"`
-	Flag         string `json:"flag,omitempty"` // for flag assertions: C, Z, I, D, V or N
-	Register     string `json:"register,omitempty"` // for register assertions: A, X or Y
-	CondSymbol   string `json:"cond_symbol,omitempty"`
-	CondValue    *int   `json:"cond_value,omitempty"`
+	Address        int    `json:"address"`
+	MemoryAddr     int    `json:"memory_addr"` // Evaluated address to check
+	Type           string `json:"type"`        // "memory", "value", "flag" or "register"
+	ExpectedFile   string `json:"expected_file,omitempty"`
+	Length         int    `json:"length,omitempty"`
+	FileOffset     int    `json:"file_offset,omitempty"`
+	ExpectedVal    *int   `json:"expected_value,omitempty"`
+	Flag           string `json:"flag,omitempty"`            // for flag assertions: C, Z, I, D, V or N
+	Register       string `json:"register,omitempty"`        // for register assertions: A, X or Y
+	SourceRegister string `json:"source_register,omitempty"` // for register assertions without a value: the register holding the same value
+	CondSymbol     string `json:"cond_symbol,omitempty"`
+	CondValue      *int   `json:"cond_value,omitempty"`
 }
 
 type SourceInstruction struct {
@@ -871,6 +873,9 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 			if s.Mnemonic == "CLC" || s.Mnemonic == "SEC" || s.Mnemonic == "SEI" || s.Mnemonic == "CLI" {
 				a.flagSetters = append(a.flagSetters, a.sourceInstruction(path, s))
 			}
+			if s.Mnemonic == "TAX" || s.Mnemonic == "TAY" || s.Mnemonic == "TXA" || s.Mnemonic == "TYA" {
+				a.registerTransfers = append(a.registerTransfers, a.sourceInstruction(path, s))
+			}
 			if s.AddressMode == Immediate && (s.Mnemonic == "LDA" || s.Mnemonic == "LDX" || s.Mnemonic == "LDY") {
 				a.immediateLoads = append(a.immediateLoads, a.sourceInstruction(path, s))
 			}
@@ -917,6 +922,10 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 
 		case *AssertRegisterStmt:
 			currentPC := a.currentSeg.Start + len(a.currentSeg.Data)
+			if s.SourceRegister != "" {
+				a.assertions = append(a.assertions, Assertion{Address: currentPC, Type: "register", Register: s.Register, SourceRegister: s.SourceRegister})
+				continue
+			}
 			value, err := a.evalImmediate(s.Operand)
 			if err != nil {
 				return fmt.Errorf("assert_reg %s: %w", s.Register, err)
@@ -1158,10 +1167,11 @@ func (a *Assembler) WriteMeta(path string) error {
 
 	// Create metadata structure
 	meta := map[string]interface{}{
-		"assertions":      assertionsByAddr,
-		"flag_setters":    a.flagSetters,
-		"immediate_loads": a.immediateLoads,
-		"symbols":         a.symbols,
+		"assertions":         assertionsByAddr,
+		"flag_setters":       a.flagSetters,
+		"immediate_loads":    a.immediateLoads,
+		"register_transfers": a.registerTransfers,
+		"symbols":            a.symbols,
 	}
 
 	data, err := json.MarshalIndent(meta, "", "  ")

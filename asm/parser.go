@@ -59,8 +59,9 @@ type AssertFlagStmt struct {
 func (*AssertFlagStmt) statement() {}
 
 type AssertRegisterStmt struct {
-	Register string // one of A X Y
-	Operand  string // the immediate operand: #value, #<value or #>value
+	Register       string // one of A X Y
+	Operand        string // the immediate operand: #value, #<value or #>value
+	SourceRegister string // instead of Operand: the register A, X or Y holding the same value
 }
 
 func (*AssertRegisterStmt) statement() {}
@@ -406,8 +407,9 @@ func (p *Parser) parseAssertFlag() (*AssertFlagStmt, error) {
 	return &AssertFlagStmt{Flag: flag, Value: value}, nil
 }
 
-// parseAssertRegister parses `assert_reg REGISTER, #VALUE`: the next instruction must run with the
-// register A, X or Y holding the immediate value, written as in LDA, LDX and LDY.
+// parseAssertRegister parses `assert_reg REGISTER, #VALUE` or `assert_reg REGISTER, REGISTER`: the
+// next instruction must run with the register A, X or Y holding the immediate value, written as in
+// LDA, LDX and LDY, or the same value as another register.
 func (p *Parser) parseAssertRegister() (*AssertRegisterStmt, error) {
 	if err := p.nextToken(); err != nil {
 		return nil, err
@@ -425,8 +427,18 @@ func (p *Parser) parseAssertRegister() (*AssertRegisterStmt, error) {
 	if err := p.nextToken(); err != nil {
 		return nil, err
 	}
+	if p.current != nil && p.current.Type == IDENT && (p.current.Value == "A" || p.current.Value == "X" || p.current.Value == "Y") {
+		sourceRegister := p.current.Value
+		if err := p.nextToken(); err != nil {
+			return nil, err
+		}
+		if p.current != nil && p.current.Type != NEWLINE && p.current.Type != EOF && p.current.Type != COMMENT {
+			return nil, fmt.Errorf("assert_reg takes a register name and a value or register only")
+		}
+		return &AssertRegisterStmt{Register: register, SourceRegister: sourceRegister}, nil
+	}
 	if p.current == nil || p.current.Type != HASH {
-		return nil, fmt.Errorf("assert_reg needs an immediate value: #value, #<value or #>value")
+		return nil, fmt.Errorf("assert_reg needs an immediate value (#value, #<value or #>value) or a register")
 	}
 	hashValue := p.current.Value
 	if err := p.nextToken(); err != nil {
@@ -449,8 +461,8 @@ func (p *Parser) parseAssertMacro(hasCondition bool) (*AssertStmt, error) {
 	p.nextToken() // skip "assert_if" or "assert"
 
 	type Arg struct {
-		tokens     []string
-		hasString  bool // true if any token in this arg was a STRING
+		tokens    []string
+		hasString bool // true if any token in this arg was a STRING
 	}
 
 	var args []Arg

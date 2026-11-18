@@ -20,7 +20,7 @@
 .endmacro
 
 .macro assert_reg register, value
-    ; The next instruction must run with register A, X or Y holding the immediate value, written as in LDA - parsed by custom assembler, ignored by ca65
+    ; The next instruction must run with register A, X or Y holding the immediate value, written as in LDA, or the value of another register - parsed by custom assembler, ignored by ca65
 .endmacro
 
 ; ═══════════════════════════════════════════════════════════

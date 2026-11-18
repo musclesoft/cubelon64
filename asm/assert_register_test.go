@@ -51,3 +51,25 @@ func TestAssertRegisterRejectsAValueBeyondAByte(t *testing.T) {
 		t.Fatal("assert_reg #$100 was accepted")
 	}
 }
+
+func TestAssertRegisterRecordsTheSourceRegister(t *testing.T) {
+	assembler, err := assembleSourceKept(t, ".segment \"CODE\"\n    assert_reg X, A\n    nop\n    assert_reg A, Y\n    rts\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := [][2]string{{"X", "A"}, {"A", "Y"}}
+	if len(assembler.assertions) != len(want) {
+		t.Fatalf("%d assertions, want %d", len(assembler.assertions), len(want))
+	}
+	for i, assertion := range assembler.assertions {
+		if assertion.Type != "register" || assertion.Register != want[i][0] || assertion.SourceRegister != want[i][1] || assertion.ExpectedVal != nil {
+			t.Errorf("assertion %d is %+v, want register %s equal to %s", i, assertion, want[i][0], want[i][1])
+		}
+	}
+}
+
+func TestAssertRegisterRejectsASecondRegisterThatIsNotARegister(t *testing.T) {
+	if err := assembleSource(t, ".segment \"CODE\"\n    assert_reg A, S\n    rts\n"); err == nil {
+		t.Fatal("assert_reg A, S was accepted")
+	}
+}
