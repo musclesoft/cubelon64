@@ -10,28 +10,29 @@ import (
 )
 
 type Assembler struct {
-	config        *Config
-	baseDir       string
-	symbols       map[string]int    // symbol name -> address
-	symbolSegment map[string]string // symbol name -> segment name
-	imports       map[string]bool
-	exports       map[string]bool
-	segments      map[string]*Segment
-	floating      []string // segments not in the config, laid out after DATA in first-use order
-	currentSeg    *Segment
-	pc            int    // program counter
-	lastLabel     string // for local labels
-	procDepth     int    // open .proc scopes: their plain labels leave the local label scope alone
-	processed     map[string]bool
-	assertions    []Assertion  // assertions with their trigger addresses
-	flagSetters   []FlagSetter // every SEI and CLI with its source location
-	files         []string     // list of files to assemble
-	inMacro       bool         // tracking if inside a .macro definition
-	macroName     string       // upper case name of the macro being defined
-	macroBody     []Statement  // statements of the macro being defined
-	macros        map[string][]Statement
-	expansions    int // macro expansions so far in this pass, numbers their local label scopes
-	countdown     *countdownCheck
+	config         *Config
+	baseDir        string
+	symbols        map[string]int    // symbol name -> address
+	symbolSegment  map[string]string // symbol name -> segment name
+	imports        map[string]bool
+	exports        map[string]bool
+	segments       map[string]*Segment
+	floating       []string // segments not in the config, laid out after DATA in first-use order
+	currentSeg     *Segment
+	pc             int    // program counter
+	lastLabel      string // for local labels
+	procDepth      int    // open .proc scopes: their plain labels leave the local label scope alone
+	processed      map[string]bool
+	assertions     []Assertion         // assertions with their trigger addresses
+	flagSetters    []SourceInstruction // every SEI and CLI with its source location
+	immediateLoads []SourceInstruction // every LDA, LDX and LDY immediate with its source location
+	files          []string            // list of files to assemble
+	inMacro        bool                // tracking if inside a .macro definition
+	macroName      string              // upper case name of the macro being defined
+	macroBody      []Statement         // statements of the macro being defined
+	macros         map[string][]Statement
+	expansions     int // macro expansions so far in this pass, numbers their local label scopes
+	countdown      *countdownCheck
 
 	noCrossProcs []*noCrossProc // procs marked with .align no_cross_page_branch, in source order
 	noCrossPhase int
@@ -53,11 +54,12 @@ type Assertion struct {
 	CondValue    *int   `json:"cond_value,omitempty"`
 }
 
-type FlagSetter struct {
+type SourceInstruction struct {
 	Address  int    `json:"address"`
 	File     string `json:"file"`
 	Line     int    `json:"line"`
 	Mnemonic string `json:"mnemonic"`
+	Operand  string `json:"operand,omitempty"`
 }
 
 type Segment struct {
@@ -866,12 +868,10 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 				return err
 			}
 			if s.Mnemonic == "SEI" || s.Mnemonic == "CLI" {
-				a.flagSetters = append(a.flagSetters, FlagSetter{
-					Address:  a.currentSeg.Start + len(a.currentSeg.Data),
-					File:     path,
-					Line:     s.Line,
-					Mnemonic: s.Mnemonic,
-				})
+				a.flagSetters = append(a.flagSetters, a.sourceInstruction(path, s))
+			}
+			if s.AddressMode == Immediate && (s.Mnemonic == "LDA" || s.Mnemonic == "LDX" || s.Mnemonic == "LDY") {
+				a.immediateLoads = append(a.immediateLoads, a.sourceInstruction(path, s))
 			}
 			if err := a.emitInstruction(s); err != nil {
 				return err
@@ -917,6 +917,16 @@ func (a *Assembler) pass2Statements(path string, next func() (Statement, error))
 	}
 
 	return nil
+}
+
+func (a *Assembler) sourceInstruction(path string, inst *InstructionStmt) SourceInstruction {
+	return SourceInstruction{
+		Address:  a.currentSeg.Start + len(a.currentSeg.Data),
+		File:     path,
+		Line:     inst.Line,
+		Mnemonic: inst.Mnemonic,
+		Operand:  inst.Operand,
+	}
 }
 
 // expandMacro runs the macro body through the current pass. Its local labels
@@ -1124,9 +1134,10 @@ func (a *Assembler) WriteMeta(path string) error {
 
 	// Create metadata structure
 	meta := map[string]interface{}{
-		"assertions":   assertionsByAddr,
-		"flag_setters": a.flagSetters,
-		"symbols":      a.symbols,
+		"assertions":      assertionsByAddr,
+		"flag_setters":    a.flagSetters,
+		"immediate_loads": a.immediateLoads,
+		"symbols":         a.symbols,
 	}
 
 	data, err := json.MarshalIndent(meta, "", "  ")

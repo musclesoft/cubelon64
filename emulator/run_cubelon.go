@@ -3227,7 +3227,7 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 	}
 	var analyzers []OptimizationAnalyzer
 	if validate && metadata != nil {
-		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters))
+		analyzers = append(analyzers, NewFlagSetterAnalyzer(metadata.FlagSetters), NewImmediateLoadAnalyzer(metadata.ImmediateLoads))
 	}
 
 	// Create frames directory
@@ -3318,7 +3318,7 @@ func runC64(args []string, maxFrames int, noFrames bool, saveFrames string, vali
 			mem.CIA1.AdvanceTo(cpu.Cycles + ciaAccessCycle)
 			opcode := mem.Read(cpu.PC)
 			for _, analyzer := range analyzers {
-				analyzer.Observe(cpu.PC, opcode, cpu.P)
+				analyzer.Observe(cpu, opcode)
 			}
 			if opcode == c64.KILOpcode {
 				panic(fmt.Sprintf("KIL at PC=$%04X in sequencer frame %d: the demo never uses it, so the CPU ran into uninitialised memory", cpu.PC, seqFrame))

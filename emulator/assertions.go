@@ -33,9 +33,10 @@ type MetaAssertion struct {
 
 // Metadata holds assertion and symbol data from .meta.json
 type Metadata struct {
-	Assertions  map[uint16][]MetaAssertion // Indexed by PC for fast lookup
-	FlagSetters []FlagSetter
-	Symbols     map[string]int `json:"symbols"`
+	Assertions     map[uint16][]MetaAssertion // Indexed by PC for fast lookup
+	FlagSetters    []SourceInstruction
+	ImmediateLoads []SourceInstruction
+	Symbols        map[string]int `json:"symbols"`
 }
 
 // AssertionChecker manages runtime assertion checking
@@ -63,9 +64,10 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 
 	// Parse JSON with string keys first
 	var rawMeta struct {
-		Assertions  map[string][]MetaAssertion `json:"assertions"`
-		FlagSetters []FlagSetter               `json:"flag_setters"`
-		Symbols     map[string]int             `json:"symbols"`
+		Assertions     map[string][]MetaAssertion `json:"assertions"`
+		FlagSetters    []SourceInstruction        `json:"flag_setters"`
+		ImmediateLoads []SourceInstruction        `json:"immediate_loads"`
+		Symbols        map[string]int             `json:"symbols"`
 	}
 	if err := json.Unmarshal(data, &rawMeta); err != nil {
 		return nil, fmt.Errorf("parsing metadata: %w", err)
@@ -73,9 +75,10 @@ func LoadMetadata(prgPath string) (*Metadata, error) {
 
 	// Convert assertion keys from hex strings to uint16 for fast lookup
 	meta := &Metadata{
-		Assertions:  make(map[uint16][]MetaAssertion),
-		FlagSetters: rawMeta.FlagSetters,
-		Symbols:     rawMeta.Symbols,
+		Assertions:     make(map[uint16][]MetaAssertion),
+		FlagSetters:    rawMeta.FlagSetters,
+		ImmediateLoads: rawMeta.ImmediateLoads,
+		Symbols:        rawMeta.Symbols,
 	}
 
 	for addrStr, assertions := range rawMeta.Assertions {
@@ -329,8 +332,8 @@ func (ac *AssertionChecker) Summary() {
 
 // OptimizationAnalyzer watches the instructions of a validate run and suggests source changes.
 type OptimizationAnalyzer interface {
-	// Observe is called before the instruction at pc runs.
-	Observe(pc uint16, opcode byte, status byte)
+	// Observe is called before the instruction at cpu.PC runs.
+	Observe(cpu *m6502.CPU, opcode byte)
 	// Suggestions lists the source changes the observed run supports.
 	Suggestions() []string
 }
@@ -351,18 +354,42 @@ func ReportOptimizationSuggestions(analyzers []OptimizationAnalyzer) {
 	}
 }
 
-const (
-	cliOpcode = 0x58
-	seiOpcode = 0x78
-)
-
-// FlagSetter is a SEI or CLI of the program with its source location, from the .meta.json file.
-type FlagSetter struct {
+// SourceInstruction is an instruction of the program with its source location, from the .meta.json file.
+type SourceInstruction struct {
 	Address  uint16 `json:"address"`
 	File     string `json:"file"`
 	Line     int    `json:"line"`
 	Mnemonic string `json:"mnemonic"`
+	Operand  string `json:"operand"`
 }
+
+func (instruction SourceInstruction) location() string {
+	return fmt.Sprintf("%s:%d $%04X", filepath.Base(instruction.File), instruction.Line, instruction.Address)
+}
+
+func indexByAddress(instructions []SourceInstruction) map[uint16]SourceInstruction {
+	byAddress := make(map[uint16]SourceInstruction, len(instructions))
+	for _, instruction := range instructions {
+		byAddress[instruction.Address] = instruction
+	}
+	return byAddress
+}
+
+func sortedAddresses[Stats any](stats map[uint16]*Stats, selected func(*Stats) bool) []uint16 {
+	var addresses []uint16
+	for pc, entry := range stats {
+		if selected(entry) {
+			addresses = append(addresses, pc)
+		}
+	}
+	sort.Slice(addresses, func(i, j int) bool { return addresses[i] < addresses[j] })
+	return addresses
+}
+
+const (
+	cliOpcode = 0x58
+	seiOpcode = 0x78
+)
 
 type flagSetterStats struct {
 	executions int
@@ -372,45 +399,35 @@ type flagSetterStats struct {
 // FlagSetterAnalyzer counts for every executed SEI and CLI how often it found the I flag already
 // in the state it sets, and suggests assert_flag for those that never changed it.
 type FlagSetterAnalyzer struct {
-	setters map[uint16]FlagSetter
+	setters map[uint16]SourceInstruction
 	stats   map[uint16]*flagSetterStats
 }
 
-func NewFlagSetterAnalyzer(setters []FlagSetter) *FlagSetterAnalyzer {
-	analyzer := &FlagSetterAnalyzer{
-		setters: make(map[uint16]FlagSetter, len(setters)),
+func NewFlagSetterAnalyzer(setters []SourceInstruction) *FlagSetterAnalyzer {
+	return &FlagSetterAnalyzer{
+		setters: indexByAddress(setters),
 		stats:   make(map[uint16]*flagSetterStats),
 	}
-	for _, setter := range setters {
-		analyzer.setters[setter.Address] = setter
-	}
-	return analyzer
 }
 
-func (a *FlagSetterAnalyzer) Observe(pc uint16, opcode byte, status byte) {
+func (a *FlagSetterAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
 	if opcode != seiOpcode && opcode != cliOpcode {
 		return
 	}
-	stats, ok := a.stats[pc]
+	stats, ok := a.stats[cpu.PC]
 	if !ok {
 		stats = &flagSetterStats{}
-		a.stats[pc] = stats
+		a.stats[cpu.PC] = stats
 	}
 	stats.executions++
-	interruptsDisabled := status&m6502.FlagI != 0
+	interruptsDisabled := cpu.P&m6502.FlagI != 0
 	if interruptsDisabled == (opcode == seiOpcode) {
 		stats.redundant++
 	}
 }
 
 func (a *FlagSetterAnalyzer) Suggestions() []string {
-	var addresses []uint16
-	for pc, stats := range a.stats {
-		if stats.redundant == stats.executions {
-			addresses = append(addresses, pc)
-		}
-	}
-	sort.Slice(addresses, func(i, j int) bool { return addresses[i] < addresses[j] })
+	addresses := sortedAddresses(a.stats, func(stats *flagSetterStats) bool { return stats.redundant == stats.executions })
 	suggestions := make([]string, len(addresses))
 	for i, pc := range addresses {
 		suggestions[i] = a.suggestion(pc)
@@ -428,5 +445,118 @@ func (a *FlagSetterAnalyzer) suggestion(pc uint16) string {
 	if setter.Mnemonic == "SEI" {
 		value = 1
 	}
-	return fmt.Sprintf("%s:%d $%04X: replace %s with assert_flag I, %d (never changed the I flag in %d executions)", filepath.Base(setter.File), setter.Line, pc, setter.Mnemonic, value, executions)
+	return fmt.Sprintf("%s: replace %s with assert_flag I, %d (never changed the I flag in %d executions)", setter.location(), setter.Mnemonic, value, executions)
+}
+
+type immediateLoadStats struct {
+	executions   int
+	redundant    int
+	flagsChanged int
+}
+
+// ImmediateLoadAnalyzer counts for every executed LDA, LDX and LDY immediate how often the register
+// already held the value, and suggests removing those that always did. A load that runs before
+// anything has written its register is never redundant: the emulator's start value is not a value
+// the program put there.
+type ImmediateLoadAnalyzer struct {
+	loads    map[uint16]SourceInstruction
+	stats    map[uint16]*immediateLoadStats
+	assigned [registerCount]bool
+}
+
+const (
+	registerNone = iota
+	registerA
+	registerX
+	registerY
+	registerCount
+)
+
+var registerWrittenBy = [256]int{
+	0x01: registerA, 0x05: registerA, 0x09: registerA, 0x0A: registerA, 0x0D: registerA,
+	0x11: registerA, 0x15: registerA, 0x19: registerA, 0x1D: registerA,
+	0x21: registerA, 0x25: registerA, 0x29: registerA, 0x2A: registerA, 0x2D: registerA,
+	0x31: registerA, 0x35: registerA, 0x39: registerA, 0x3D: registerA,
+	0x41: registerA, 0x45: registerA, 0x49: registerA, 0x4A: registerA, 0x4D: registerA,
+	0x51: registerA, 0x55: registerA, 0x59: registerA, 0x5D: registerA,
+	0x61: registerA, 0x65: registerA, 0x68: registerA, 0x69: registerA, 0x6A: registerA, 0x6D: registerA,
+	0x71: registerA, 0x75: registerA, 0x79: registerA, 0x7D: registerA,
+	0x88: registerY, 0x8A: registerA, 0x98: registerA,
+	0xA0: registerY, 0xA1: registerA, 0xA2: registerX, 0xA4: registerY, 0xA5: registerA, 0xA6: registerX,
+	0xA8: registerY, 0xA9: registerA, 0xAA: registerX, 0xAC: registerY, 0xAD: registerA, 0xAE: registerX,
+	0xB1: registerA, 0xB4: registerY, 0xB5: registerA, 0xB6: registerX, 0xB9: registerA, 0xBA: registerX,
+	0xBC: registerY, 0xBD: registerA, 0xBE: registerX,
+	0xC8: registerY, 0xCA: registerX,
+	0xE1: registerA, 0xE5: registerA, 0xE8: registerX, 0xE9: registerA, 0xED: registerA,
+	0xF1: registerA, 0xF5: registerA, 0xF9: registerA, 0xFD: registerA,
+}
+
+func NewImmediateLoadAnalyzer(loads []SourceInstruction) *ImmediateLoadAnalyzer {
+	return &ImmediateLoadAnalyzer{
+		loads: indexByAddress(loads),
+		stats: make(map[uint16]*immediateLoadStats),
+	}
+}
+
+func (a *ImmediateLoadAnalyzer) Observe(cpu *m6502.CPU, opcode byte) {
+	written := registerWrittenBy[opcode]
+	if written == registerNone {
+		return
+	}
+	defer func() { a.assigned[written] = true }()
+	var register byte
+	switch opcode {
+	case 0xA9:
+		register = cpu.A
+	case 0xA2:
+		register = cpu.X
+	case 0xA0:
+		register = cpu.Y
+	default:
+		return
+	}
+	stats, ok := a.stats[cpu.PC]
+	if !ok {
+		stats = &immediateLoadStats{}
+		a.stats[cpu.PC] = stats
+	}
+	stats.executions++
+	value := cpu.Mem.Read(cpu.PC + 1)
+	if register != value || !a.assigned[written] {
+		return
+	}
+	stats.redundant++
+	if cpu.P&(m6502.FlagN|m6502.FlagZ) != loadFlags(value) {
+		stats.flagsChanged++
+	}
+}
+
+func loadFlags(value byte) byte {
+	flags := value & m6502.FlagN
+	if value == 0 {
+		flags |= m6502.FlagZ
+	}
+	return flags
+}
+
+func (a *ImmediateLoadAnalyzer) Suggestions() []string {
+	addresses := sortedAddresses(a.stats, func(stats *immediateLoadStats) bool { return stats.redundant == stats.executions })
+	suggestions := make([]string, len(addresses))
+	for i, pc := range addresses {
+		suggestions[i] = a.suggestion(pc)
+	}
+	return suggestions
+}
+
+func (a *ImmediateLoadAnalyzer) suggestion(pc uint16) string {
+	stats := a.stats[pc]
+	load, known := a.loads[pc]
+	if !known {
+		return fmt.Sprintf("$%04X: immediate load without a source location in the metadata never changed its register (%d executions)", pc, stats.executions)
+	}
+	flags := "N and Z unchanged too"
+	if stats.flagsChanged > 0 {
+		flags = fmt.Sprintf("N or Z differed in %d executions: keep it if they are read", stats.flagsChanged)
+	}
+	return fmt.Sprintf("%s: remove %s %s (register held the value in all %d executions; %s)", load.location(), load.Mnemonic, load.Operand, stats.executions, flags)
 }
