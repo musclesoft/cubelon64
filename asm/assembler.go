@@ -385,11 +385,18 @@ func alignUp(offset, align int) int {
 	return offset + (align-offset%align)%align
 }
 
-// declareFloatingSegment registers a segment the config doesn't know. It is
+// declareFloatingSegment registers a segment the config doesn't list by name: one matching a `PREFIX*` entry gets that
+// entry's config, any other is floating. A floating segment is
 // placed in CODE's memory region, so its address follows from the sizes of the
 // segments before it.
 func (a *Assembler) declareFloatingSegment(name string) {
 	if _, ok := a.segments[name]; ok {
+		return
+	}
+	if patternConfig, matched := a.config.matchPattern(name); matched {
+		a.config.Segments[name] = patternConfig
+		a.segments[name] = &Segment{Name: name, Data: []byte{}}
+		a.segments[name].Start = int(a.config.Memory[patternConfig.Load].Start)
 		return
 	}
 	codeConfig := a.config.Segments["CODE"]

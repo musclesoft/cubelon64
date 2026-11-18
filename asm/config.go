@@ -11,7 +11,22 @@ import (
 // Config represents the linker configuration
 type Config struct {
 	Memory   map[string]MemoryRegion
+	Patterns map[string]SegmentConfig // segments named `PREFIX*` in the config, by prefix: every used segment starting with it
 	Segments map[string]SegmentConfig
+}
+
+func (config *Config) matchPattern(segmentName string) (SegmentConfig, bool) {
+	longestPrefix := ""
+	var matched SegmentConfig
+	found := false
+	for prefix, segment := range config.Patterns {
+		if strings.HasPrefix(segmentName, prefix) && (!found || len(prefix) > len(longestPrefix)) {
+			longestPrefix = prefix
+			matched = segment
+			found = true
+		}
+	}
+	return matched, found
 }
 
 type MemoryRegion struct {
@@ -42,6 +57,7 @@ func LoadConfig(path string) (*Config, error) {
 
 	config := &Config{
 		Memory:   make(map[string]MemoryRegion),
+		Patterns: make(map[string]SegmentConfig),
 		Segments: make(map[string]SegmentConfig),
 	}
 
@@ -200,6 +216,10 @@ func parseSegmentLine(line string, config *Config) error {
 		}
 	}
 
+	if prefix, isPattern := strings.CutSuffix(name, "*"); isPattern {
+		config.Patterns[prefix] = segment
+		return nil
+	}
 	config.Segments[name] = segment
 	return nil
 }

@@ -131,3 +131,32 @@ func TestPooledSegmentsFillTheGapsOfSeveralRegions(t *testing.T) {
 		t.Fatalf("segment starts %v, want %v", got, want)
 	}
 }
+
+func TestSegmentsMatchingAWildcardEntryShareItsConfig(t *testing.T) {
+	config := &Config{
+		Memory: map[string]MemoryRegion{
+			"FIRST":  {Start: 0x4400, Size: 10},
+			"SECOND": {Start: 0x5000, Size: 10},
+		},
+		Patterns: map[string]SegmentConfig{
+			"PIECE": {Load: "FIRST", Pool: []string{"FIRST", "SECOND"}, Type: "ro"},
+		},
+		Segments: map[string]SegmentConfig{
+			"PIECEOFDATA": {Load: "SECOND", Type: "ro"},
+		},
+	}
+	assembler := NewAssembler(config, ".")
+	assembler.declareFloatingSegment("PIECE07")
+	assembler.declareFloatingSegment("PIECEOFDATA")
+	assembler.declareFloatingSegment("OTHER")
+
+	if got := config.Segments["PIECE07"].Pool; !reflect.DeepEqual(got, []string{"FIRST", "SECOND"}) {
+		t.Errorf("PIECE07 pool %v, want the wildcard entry's", got)
+	}
+	if got := config.Segments["PIECEOFDATA"].Load; got != "SECOND" {
+		t.Errorf("PIECEOFDATA loads into %s, want its own entry's SECOND", got)
+	}
+	if len(assembler.floating) != 1 || assembler.floating[0] != "OTHER" {
+		t.Errorf("floating segments %v, want only OTHER", assembler.floating)
+	}
+}
