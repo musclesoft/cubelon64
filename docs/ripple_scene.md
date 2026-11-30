@@ -83,6 +83,30 @@ Symmetries of the class maps (`proto/golden/ripple_map_N.bin`, 192 rows by 24 co
 
 The maps have 268, 281, 516 and 284 distinct cells of 8 scanlines (of 576).
 
+Folded by these symmetries a class map is a quarter (segments 1 and 4) or a half (segments 2 and 3) of its cells: 1152 or 2304
+of 4608 at the ZX's 24 columns, 9216 or 18432 of 36864 at 192x192.
+
+### The class maps as formulas
+
+Every map is `(floor(N * T1) + floor(N * T2)) & (N - 1)`, N = 16 classes (N = 256 for 192x192 pixels), with the triangle wave
+`T(u) = m <= 1 ? m : 2 - m`, `m = u mod 2`, and for a pixel (x, y) of the 192x192 area (cell column c of the ZX map: x = 8c + 3.5):
+
+```
+dx = x - 95.5      y = 0.974 * (row - 95.5)      r = hypot(dx, y)      theta = atan2(y, dx) in degrees
+```
+
+| Segment | T1                          | T2                     | Exact cells of the 4608 |
+| ------- | --------------------------- | ---------------------- | ----------------------- |
+| 1       | `T(r / 60.13)`              | `T(theta / 45)`        | 98.7%                   |
+| 2       | `T(r / 34.45)`              | `T((theta + 54) / 36)` | 99.5%                   |
+| 3       | `T(r / 68.89 + theta / 45)` | `T(theta / 45)`        | 99.6%                   |
+| 4       | `T(w * dx / r)`             | `T(w * y / r)`         | 97.4% (99.9% within 1)  |
+
+Segments 1 and 2 are rosettes (a ring term and an angle term of n = 4 and 5 petals), segment 3 is a 4-arm spiral (the angle
+also twists the ring term) and segment 4 is a radial warp of the plane followed by a Cartesian triangle grating, with
+`w = 1.1336 * asinh(r / 16.486) - 0.00095693 * r - 0.0000067074 * r^2` and `r` clamped to at least 0.3. The remaining cells are
+within 1 class of the ZX map. The animation never changes a map: the phase shifts the class, `(class + phase) & (N - 1)`.
+
 ## The ZX frame is not the screen after the call
 
 The emulator saves a row as the first instruction that ends at or after its line (`14592 + 228 * row` cycles after the
@@ -121,9 +145,16 @@ go run -C proto . ripple worst 4001 5252 40                 # the frames that di
 
 ## For the C64
 
-- The picture is a function of 16 class bytes per parity (32 values a frame) over a fixed map: the data of a segment are the
-  map (a quarter or half of it with the symmetries), the 18 table pages (the profile is 16 bytes, shifted copies), the
-  script and the steps. Nothing needs the ZX's routines.
+- The C64 version works at the highest resolution, 192x192 pixels of 1 bit with 256 classes, from the formulas above. The
+  data of a segment are its constants (or a class map folded by the symmetries: 9216 bytes for segments 1 and 4, 18432 for 2
+  and 3, 36864 unfolded), the ring profile, the script and the steps. Nothing needs the ZX's routines.
+- Radius and angle depend only on `|dx|` and `|dy|`, so a quarter plane of 96x96 entries covers the picture; for 256 classes
+  both need 16 bits (about 18 KB each). A class map costs about 100 cycles a pixel from these tables for segments 1-3 and about
+  200 for segment 4 (the two products `w * dx / r`, `w * y / r`): 3.7M and 7.4M cycles for a full plane, about a quarter of that
+  for the folded ones.
+- A frame of the animation shifts every class by the phase, so converting the class map to a bitmap each frame costs about
+  25-40 cycles a pixel, 0.9-1.4M cycles (45-70 PAL frames). The frames are therefore precomputed: a hires frame is 4608 bytes of
+  bitmap and 576 of colour, about 2.5-3 PAL frames to copy, and the colour ring rotation costs a table remap of the colour data.
 - The ZX writes 2304 bytes a frame; a bitmap on the C64 would need every one of them, so the cheaper representations are
   worth a look (a charset of the distinct cells needs 268-516 characters, more than 256 for segment 2, with the cell
   mirror symmetry giving mirrored characters).
