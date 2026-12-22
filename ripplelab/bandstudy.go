@@ -317,8 +317,9 @@ func meanDifference(shown, wanted []float64, radius int) float64 {
 }
 
 var (
-	downhillColours = [5]int{0, 2, 14, 3, 1}
-	uphillColours   = [5]int{0, 11, 12, 15, 1}
+	lumaLadder      = [9][2]int{{0, 0}, {9, 6}, {2, 11}, {8, 4}, {12, 14}, {10, 5}, {15, 3}, {7, 13}, {1, 1}}
+	downhillColours = [5]int{lumaLadder[0][1], lumaLadder[2][1], lumaLadder[4][1], lumaLadder[6][1], lumaLadder[8][1]}
+	uphillColours   = [5]int{lumaLadder[0][0], lumaLadder[2][0], lumaLadder[4][0], lumaLadder[6][0], lumaLadder[8][0]}
 )
 
 func (study *bandStudy) writeSheet(path string, levels [2][]int, steps []int) error {

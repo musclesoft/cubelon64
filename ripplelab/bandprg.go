@@ -22,7 +22,7 @@ const (
 )
 
 var (
-	bandPalette = [8]int{0, 11, 12, 15, 1, 3, 14, 2}
+	bandPalette = [8]int{uphillColours[0], uphillColours[1], uphillColours[2], uphillColours[3], uphillColours[4], downhillColours[3], downhillColours[2], downhillColours[1]}
 	bandBanks   = [2]int{bandBankA, bandBankB}
 )
 
@@ -298,7 +298,7 @@ func composeBandFrame(machine *machine) []int {
 		registers := &state.Registers
 		for x := 0; x < imageSize; x++ {
 			cell := (y/8)*40 + 8 + x/8
-			screen := ram[base+cell]
+			screen := ram[base+int(registers[0x18]>>4)*0x400+cell]
 			colour := int(screen & 15)
 			if ram[base+bandBitmapOffset+cell*8+y%8]>>uint(7-x%8)&1 == 1 {
 				result[y*imageSize+x] = int(screen >> 4)

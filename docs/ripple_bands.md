@@ -13,7 +13,8 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - The pixel value is `v = 8 * class / 256 + bank / 2` with 8 bands. Two banks differ by half a band, so 16 steps (bank = s & 1,
   rotation = s >> 1) make a 48-frame loop at 3 frames per step. A step rewrites only colour RAM (cell fore/back through a 64-entry
   table) and the sprite colour registers; bitmaps and sprite data never change.
-- The ring entry i has tone `tri(i / 8)`. Ring colours `{0,11,12,15,1,3,14,2}`: grey ramp up, luma twins 3, 14, 2 on the way down.
+- The ring entry i has tone `tri(i / 8)`. Ring colours `{0,2,12,15,1,3,14,11}`: the red/warm ladder on the way up, its luma twins from the
+  blue/cool ladder on the way down (`lumaLadder` in `bandstudy.go`, 9 luma steps, each a pair of colours with the same luma).
 
 ## Study (bandstudy.go, bandsprites.go)
 
@@ -35,16 +36,20 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - The bitmap is 24x24 cells in the centre; the margin bytes of each 320-byte bitmap row hold the sprite data (two 64-byte blocks
   per row, pointer `$80 + row*5 + k*4`), so no extra memory is needed. Margin screen RAM must stay 0.
 - Raster events at lines 78-92, 120-134, 162-176, 204-218 change sprite pointers and Y; the frame IRQ is at line 266 (`$D012=10`).
-- Per-step remap (main loop): `tab[f*8+b] = pal[f+r] << 4 | pal[b+r]`, screen byte = `tab[index[cell]]`. About 28.5k cycles, 1.45
-  frames including IRQ interference; the main loop is idle only about 19% during playback.
+- Per-step remap (main loop): `tab[f*8+b] = pal[f+r] << 4 | pal[b+r]`, screen byte = `tab[index[cell]]`, with the row loop patching
+  its own operands (18 cycles per cell, X as the only index). It takes at most 1.4 frames including IRQ interference; a rebuilt screen must be done
+  before the raster reaches its bottom rows in the next frame (limit about 1.8 frames), so the raster events are table driven
+  (`events`, 32 entries) and write only the pointers of the screens that can be on show.
 
 ## Full demo (banddemo.go)
 
-- Each segment is 320 calls (frames): 288 visible, the fade-out from call 261, black from call 289 for 32 frames. The next
+- Each segment is 320 calls (frames): 288 visible, the fade-out from call 262, black from call 289 for 32 frames. The next
   segment starts on a frame boundary.
 - All four segments are stored as LZ4 packs (6-14 streams each: the cell index tables and the bitmaps, split so they fit the free
   regions), about 52.7 KB in total, code about 3.9 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
   (including the I/O hole). Streams are placed by a randomised best-fit.
+- Runtime buffers live in `$0200-$07FF` (cell index tables `$0200` and `$0440`, remap tables `$0680`, constants `$06D0`) and are not part
+  of the PRG; the two index tables are packed as one stream.
 - Segment 1 is decoded at start-up, with its packs hosted in the bitmap areas that later streams overwrite and in the two screens;
   both screens are zeroed after the decode.
 - Black period: raster IRQ, sprites and display off; CIA1 timers A and B count frames (timer B counts timer A underflows); the
@@ -53,13 +58,30 @@ shift of the class index. The C64 version keeps that structure: the picture is d
   frames.
 - LZ4 was chosen over deflate: deflate decoding costs 100-225 cycles per byte, too slow for the gap.
 
+## Fade-in
+
+Every segment starts with three frames on bank A at 25%, 50% and 75% of the luma (rows 9-11 of `fadepal`, snapped to the nine luma
+steps), then bank B at full strength: the ZX ramps up over four frames (docs: bright pixel share 3%, 17%, 29%, 32% in frames
+4002-4005). The three screens are prebuilt in the black period: `$4400` (25%), `$4800` (50%) and the normal bank A screen `$4000`
+(75%, rebuilt for step 2 later), selected per frame with `$D018` (`$18`, `$28`, `$08`). Each of them has its own sprite pointers
+(`PTRC`, `PTRD`), so the raster events of frames 1 and 2 use `eventsfade`. The two extra screens cost 2 KB of pack space; the
+segment 1 packs are hosted in them until the start-up decode is done.
+
 ## Fades
 
 - Fade state L (0-8) selects a row of `fadepal[L][ring entry]`; screens and sprite colours are built from it.
-- A state keeps `7 - L` lit ring entries (one band fewer per step), centred on entry 4 for an odd count and between entries 4 and 5
-  for an even count. Tones follow a tent with the full ring's slope; each entry's luma is scaled by `1 - L/10` and snapped to the
-  nearest of the nine luma steps of the C64 (0, 53, 68, 84, 108, 116, 149, 185, 255), up colour on entries 0-4 and luma twin on
-  5-7 (`demoLumaLadder`).
+- Fade-out is 27 frames (calls 262-288, as on the ZX): nine states in 3-frame slots (`demoFadeSteps` rows 1-9, ladder steps per ring
+  entry, black on entry 0), then black. Rows 1-2 darken the highlights (peak 7, 5; slope 2, 1; the edges stay at step 2). From row 3
+  the area shrinks from the end: each row is a unit slope triangle over a window that loses its right end one entry per update
+  (rows 4-9: window 6, 5, ... 1, `v = min(e, R + 1 - e)`), the peak moves left by half an entry per update, the outermost lit entries
+  are step 1, and no entry gets brighter or drops more than one step (except the peak, 7 to 5, in row 2). Row 3 is the row 4 triangle lifted by one
+  step with entry 7 still lit. Fade-in is linear: the full ring scaled by 25%, 50% and 75% (ladder steps rounded).
+- Colour side follows the peak: entries up to the first peak entry use the rising (red/warm) colour of the ladder step, entries after it
+  the falling (blue/cool) twin, per state (`demoSide`). The fade-in rows use the ring's peak (entry 4).
+- The colours are the nine luma steps of the C64 (0, 53, 68, 84, 108, 116, 149, 185, 255; `lumaLadder`): red/warm colour on the rising side
+  and blue/cool luma twin on the falling side (brown/blue, red/dark grey, orange/purple, grey/light blue, light red/green, light grey/cyan,
+  yellow/light green). The ring colours of the normal animation are the even steps of the same ladder.
+- Fade levels follow the slots: the slot starting at call `262 + 3k` shows state k + 1, from call 262 to the black at 289 (`levelof`). `evenlit` tells the sequencer which states have an even band count.
 - The apparent centre must move 0.5 band per 3 frames. A bank shows centres at a fixed phase depending on bank xor band-count
   parity, so a fade step that flips the parity needs the same bank twice. The sequencer (`@boundary`) then shows the other bank
   for frame 3 with the new palette at the old centre, rebuilds the first bank meanwhile, and continues with the new palette
