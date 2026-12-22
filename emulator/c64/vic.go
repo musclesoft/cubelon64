@@ -8,6 +8,7 @@ type VIC struct {
 	// Internal state
 	RasterLine uint16 // Current raster line (0-312 for PAL, 0-262 for NTSC)
 	RasterIRQ  bool   // Raster interrupt flag
+	compareMSB bool   // Bit 8 of the raster compare value, written with bit 7 of $D011
 	Cycles     uint64 // Total cycles executed
 
 	// Timed holds the registers as the VIC sees them: a write the CPU makes in an
@@ -191,14 +192,7 @@ func (v *VIC) WriteRegister(reg byte, val byte) {
 	case VIC_CTRL1:
 		// Writing to CTRL1
 		v.Registers[VIC_CTRL1] = val & 0x7F
-		// Update raster compare bit 8
-		rasterCompare := uint16(v.Registers[VIC_RASTER])
-		if val&0x80 != 0 {
-			rasterCompare |= 0x100
-		} else {
-			rasterCompare &^= 0x100
-		}
-		v.Registers[VIC_RASTER] = byte(rasterCompare)
+		v.compareMSB = val&0x80 != 0
 
 	case VIC_RASTER:
 		// Set raster compare value (low 8 bits)

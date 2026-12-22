@@ -134,7 +134,7 @@ func (v *VIC) stepCycle() {
 
 func (v *VIC) compareRaster() {
 	rasterCompare := uint16(v.Registers[VIC_RASTER])
-	if v.Registers[VIC_CTRL1]&0x80 != 0 {
+	if v.compareMSB {
 		rasterCompare |= 0x100
 	}
 	if v.RasterLine == rasterCompare && v.Registers[VIC_IER]&0x01 != 0 {
