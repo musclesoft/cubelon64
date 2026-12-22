@@ -31,6 +31,7 @@ type CIA1Timer struct {
 
 	flagBit byte
 	cia     *CIA1
+	cascade bool
 }
 
 // CIA1 models the timers of CIA 1 and their interrupts. Registers are read and written at the
@@ -138,6 +139,7 @@ func (t *CIA1Timer) writeLatchHigh(value byte) {
 
 func (t *CIA1Timer) writeControl(value byte) {
 	t.Control = value &^ ciaControlForceLoad
+	t.cascade = t == &t.cia.TimerB && value&0x60 == 0x40
 	start := value&ciaControlStart != 0
 	if start && !t.Running {
 		t.Level = true
@@ -148,8 +150,24 @@ func (t *CIA1Timer) writeControl(value byte) {
 	}
 }
 
+func (t *CIA1Timer) countUnderflow(cycle uint64) {
+	if !t.Running || !t.cascade {
+		return
+	}
+	if t.Value != 0 {
+		t.Value--
+		return
+	}
+	t.Value = t.Latch
+	t.Level = !t.Level
+	t.cia.flags |= t.flagBit
+	if t.OnUnderflow != nil {
+		t.OnUnderflow(cycle, t.Level)
+	}
+}
+
 func (t *CIA1Timer) advance(from, to uint64) {
-	if !t.Running {
+	if !t.Running || t.cascade {
 		return
 	}
 	cycle := from
@@ -165,6 +183,9 @@ func (t *CIA1Timer) advance(from, to uint64) {
 		t.cia.flags |= t.flagBit
 		if t.OnUnderflow != nil {
 			t.OnUnderflow(cycle, t.Level)
+		}
+		if t == &t.cia.TimerA {
+			t.cia.TimerB.countUnderflow(cycle)
 		}
 	}
 }
