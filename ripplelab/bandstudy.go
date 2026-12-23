@@ -470,3 +470,53 @@ func (study *bandStudy) speckleReport(levels [2][]int) {
 		fmt.Printf("step %2d: %d isolated speckles (%d too bright, %d too dark, %d from the bitmap foreground)\n", step, speckles, bright, dark, foreground)
 	}
 }
+
+func (study *bandStudy) nearest(index, bank int, set []int) int {
+	target := study.free(index, bank)
+	best, bestGap := set[0], math.Inf(1)
+	for _, level := range set {
+		if gap := study.ringGap(target, level); gap < bestGap {
+			best, bestGap = level, gap
+		}
+	}
+	return best
+}
+
+func (study *bandStudy) snapCost(v float64, set []int) float64 {
+	base := math.Floor(v)
+	fraction := v - base
+	nearestGap := func(target int) float64 {
+		best := math.Inf(1)
+		for _, level := range set {
+			best = math.Min(best, study.ringGap(target, level))
+		}
+		return best
+	}
+	return (1-fraction)*nearestGap(mod(int(base), study.bands)) + fraction*nearestGap(mod(int(base)+1, study.bands))
+}
+
+func (study *bandStudy) ringGap(first, second int) float64 {
+	return math.Abs(study.circle(float64(first - second)))
+}
+
+func (study *bandStudy) ringIndexScore(levels [2][]int) string {
+	total, beyondOne, beyondOneHalf, beyondTwo, count := 0.0, 0, 0, 0, 0
+	for bank := 0; bank < 2; bank++ {
+		for index, level := range levels[bank] {
+			distance := math.Abs(study.circle(study.value(index, bank) - float64(level)))
+			total += distance
+			if distance >= 1 {
+				beyondOne++
+			}
+			if distance >= 1.5 {
+				beyondOneHalf++
+			}
+			if distance >= 2 {
+				beyondTwo++
+			}
+			count++
+		}
+	}
+	share := func(number int) float64 { return 100 * float64(number) / float64(count) }
+	return fmt.Sprintf("mean distance to the ideal position %.3f ring entries, pixels %.2f%% at 1 or more, %.2f%% at 1.5 or more, %.2f%% at 2 or more", total/float64(count), share(beyondOne), share(beyondOneHalf), share(beyondTwo))
+}

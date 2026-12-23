@@ -19,9 +19,15 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 ## Study (bandstudy.go, bandsprites.go)
 
 - Quality is measured against the idealised continuous grey 0-1-0 (blurred 3x3 tone error, 0-100). With the sprite underlay at
-  2x2 sprite pixels: segment 1 2.30, segment 2 2.95, segment 3 2.40, segment 4 2.81.
-- Pair cost is the rotation-averaged expected tone error plus a dither-variance term (`RIPPLE_RS_NOISE`, default 25/100); without
-  the variance term, dithering between far-apart tones makes isolated bright or dark speckles.
+  2x2 sprite pixels: segment 1 2.25, segment 2 2.95, segment 3 2.36, segment 4 2.87.
+- Pixel rule: a dither first picks the ring entry next to the ideal value (floor, or floor plus one by the Bayer threshold), then the
+  pixel shows the nearest colour its cell offers (foreground, or the background or sprite colour). The pair cost in the fit is the
+  expectation of that rule over the dither phase: `(1 - f) * gap(floor, nearest colour) + f * gap(floor + 1, nearest colour)` with
+  `f` the fractional part of the ideal value and `gap` the distance in ring entries. It does not depend on the dither pattern, so
+  the pattern can change without refitting.
+- Stray pixels (`ringIndexScore`, printed by `ripplebands`): the share of pixels two or more ring entries from their ideal position is
+  0.00 / 0.01 / 0.07 / 0.05 % for segments 1-4. The older fit, which mixed the two cell colours at the chance that matches the tone,
+  gave 0.15 / 0.41 / 0.34 / 0.38 %.
 - Parity rule: every colour that can appear next to the foreground (background, shared, own) must differ from it by an odd number
   of ring levels. With 8 bands that means no luma twins ever meet at any rotation. Odd band counts would make every pair a twin once
   per period.
@@ -46,7 +52,7 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - Each segment is 320 calls (frames): 288 visible, the fade-out from call 262, black from call 289 for 32 frames. The next
   segment starts on a frame boundary.
 - All four segments are stored as LZ4 packs (6-14 streams each: the cell index tables and the bitmaps, split so they fit the free
-  regions), about 52.7 KB in total, code about 3.9 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
+  regions), about 50.7 KB in total, code about 3.9 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
   (including the I/O hole). Streams are placed by a randomised best-fit.
 - Runtime buffers live in `$0200-$07FF` (cell index tables `$0200` and `$0440`, remap tables `$0680`, constants `$06D0`) and are not part
   of the PRG; the two index tables are packed as one stream.
@@ -54,8 +60,8 @@ shift of the class index. The C64 version keeps that structure: the picture is d
   both screens are zeroed after the decode.
 - Black period: raster IRQ, sprites and display off; CIA1 timers A and B count frames (timer B counts timer A underflows); the
   decode runs with `$01=$30` (all RAM, the packs may sit under I/O); at the end the code waits for the frame count and a raster
-  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup take 26-28 of the 32
-  frames.
+  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 29.0-30.5 of
+  the 32 frames.
 - LZ4 was chosen over deflate: deflate decoding costs 100-225 cycles per byte, too slow for the gap.
 
 ## Fade-in

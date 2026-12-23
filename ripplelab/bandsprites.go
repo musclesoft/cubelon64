@@ -33,6 +33,7 @@ func (study *bandStudy) buildUnderlay() (*spriteUnderlay, [2][]int) {
 func (study *bandStudy) spriteStudy() {
 	underlay, levels := study.buildUnderlay()
 	fmt.Printf("with sprite underlay: %s\n", study.score(levels))
+	fmt.Printf("ring distance: %s\n", study.ringIndexScore(levels))
 	study.sprites = underlay.layer
 	path := fmt.Sprintf("build/bands_sprites_segment%d.png", study.segment)
 	if err := study.writeSheet(path, levels, []int{0, 5, 8, 13}); err != nil {
@@ -55,7 +56,7 @@ func (underlay *spriteUnderlay) prepare(study *bandStudy) {
 					if second != first {
 						set = []int{first, second}
 					}
-					underlay.costs[bank][(index*bands+first)*bands+second] = float32(study.toneCost(v, set))
+					underlay.costs[bank][(index*bands+first)*bands+second] = float32(study.snapCost(v, set))
 				}
 			}
 		}
@@ -212,7 +213,7 @@ func (underlay *spriteUnderlay) realise(study *bandStudy, bank int) []int {
 				if options[code] != foreground {
 					set = []int{foreground, options[code]}
 				}
-				level := study.choose(index, bank, set)
+				level := study.nearest(index, bank, set)
 				result[index] = level
 				study.bits[bank][index] = level == foreground
 				underlay.codes[bank][index] = uint8(code)
