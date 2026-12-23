@@ -104,12 +104,20 @@ func (segment *demoSegment) streams() []demoStream {
 		lz4Decompress(packed, len(data))
 		result = append(result, demoStream{destination: destination, packed: packed, size: len(data)})
 	}
-	add(-1, append(segment.indices(0), segment.indices(1)...))
+	folded := segment.study.folded()
+	cells := bandCells * bandCells
+	if folded {
+		cells = foldCells
+	}
+	add(-1, append(segment.indices(0)[:cells:cells], segment.indices(1)[:cells]...))
 	for _, base := range []int{bandBankA, bandBankB} {
 		bitmap := segment.memory[base+bandBitmapOffset : base+bandBitmapOffset+8000]
 		pieces := demoLaterPieces
 		if segment.index == 0 {
 			pieces = demoFirstPieces
+		}
+		if folded {
+			bitmap, pieces = foldedBitmap(bitmap), max(1, pieces/2)
 		}
 		for piece := 0; piece < pieces; piece++ {
 			from, to := piece*len(bitmap)/pieces, (piece+1)*len(bitmap)/pieces
@@ -272,10 +280,10 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	for _, name := range []string{"idp", "scp", "irqnext", "dp", "lsrc", "lend", "ldst", "cs", "cd", "len", "moff"} {
 		emit("%s: .res 2", name)
 	}
-	emit("TAB = $0680\nHI8 = $06C0\nLO8 = $06C8\nSH0 = $%04X\nSH1 = $%04X\nOWN = $%04X\nSCREENA = $%04X\nSCREENB = $%04X\nPTRA = SCREENA + $3F8\nPTRB = SCREENB + $3F8\nPTRC = SCREENA + $7F8\nPTRD = SCREENA + $BF8\nindexa = $0200\nindexb = $%04X", demoConsts, demoConsts+2, demoConsts+4, bandBankA, bandBankB, 0x0200+bandCells*bandCells)
+	emit("TAB = $0680\nHI8 = $06C0\nLO8 = $06C8\nSH0 = $%04X\nSH1 = $%04X\nOWN = $%04X\nSCREENA = $%04X\nSCREENB = $%04X\nPTRA = SCREENA + $3F8\nPTRB = SCREENB + $3F8\nPTRC = SCREENA + $7F8\nPTRD = SCREENA + $BF8\nindexa = $0200\nindexb = $%04X\nIDENTITY = $4100\nREVBITS = $0700\nREVPAIRS = $4000", demoConsts, demoConsts+2, demoConsts+4, bandBankA, bandBankB, 0x0200+bandCells*bandCells)
 	emit(".export start, mainloop, remapstep, irqframe, indexa, indexb, decodedone")
 	emit(".code\n.byte 0\n.word $080D\n.word 10\n.byte $9E, \"2064\", 0\n.word 0\n.res 3")
-	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #0\n sta $D020\n sta $D021\n sta remapflag\n sta decodeflag\n sta fadein\n sta framecount\n sta shown\n sta build\n sta step\n sta callh\n lda #1\n sta calll\n lda #3\n sta phase\n lda #$FF\n sta seg\n lda #2\n sta mode")
+	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #0\n sta $D020\n sta $D021\n sta remapflag\n sta decodeflag\n sta fadein\n sta framecount\n sta shown\n sta build\n sta step\n sta callh\n lda #1\n sta calll\n lda #3\n sta phase\n lda #$FF\n sta seg\n lda #2\n sta mode\n jsr initreverse")
 	emit(" lda #$7F\n sta $DC0D\n sta $DD0D\n lda $DC0D\n lda $DD0D\n lda #$96\n sta $DD00\n lda #$08\n sta $D016\n lda #$08\n sta $D018\n lda #$2B\n sta $D011\n lda #0\n sta $D015\n lda #$FF\n sta $D017\n sta $D01B\n sta $D01C\n lda #0\n sta $D01D\n lda #$80\n sta $D010")
 	for column := 0; column < 8; column++ {
 		emit(" lda #%d\n sta $%04X", (88+24*column)&255, 0xD000+2*column)
@@ -283,7 +291,7 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	emit("")
 	emit(" jsr decodecore\n jsr installirq")
 	emit("mainloop:\n lda remapflag\n beq @remapdone\n sei\n lda target\n ldx tlevel\n stx build\n ldx #0\n stx remapflag\n cli\n jsr remapstep\n@remapdone:\n lda decodeflag\n beq mainloop\n jsr decodesegment\n lda #0\n sta decodeflag\n jmp mainloop")
-	emit("decodecore:\n lda #$30\n sta $01\n lda seg\n clc\n adc #1\n tay\n lda desccount,y\n sta streamleft\n tya\n asl\n tax\n lda descptr,x\n sta dp\n lda descptr+1,x\n sta dp+1\n ldx streamleft\n@stream:\n ldy #0\n lda (dp),y\n sta lsrc\n iny\n lda (dp),y\n sta lsrc+1\n iny\n lda (dp),y\n sta lend\n iny\n lda (dp),y\n sta lend+1\n iny\n lda (dp),y\n sta ldst\n iny\n lda (dp),y\n sta ldst+1\n clc\n lda dp\n adc #6\n sta dp\n bcc @next\n inc dp+1\n@next:\n stx savex\n jsr unlz4\n ldx savex\n dex\n bne @stream\n lda #$35\n sta $01\n lda #0\n tay\n@clear:\n sta SCREENA,y\n sta SCREENA+$100,y\n sta SCREENA+$200,y\n sta SCREENA+$300,y\n sta SCREENB,y\n sta SCREENB+$100,y\n sta SCREENB+$200,y\n sta SCREENB+$300,y\n sta SCREENA+$400,y\n sta SCREENA+$500,y\n sta SCREENA+$600,y\n sta SCREENA+$700,y\n sta SCREENA+$800,y\n sta SCREENA+$900,y\n sta SCREENA+$A00,y\n sta SCREENA+$B00,y\n iny\n bne @clear")
+	emit("decodecore:\n lda #$30\n sta $01\n lda seg\n clc\n adc #1\n tay\n lda desccount,y\n sta streamleft\n tya\n asl\n tax\n lda descptr,x\n sta dp\n lda descptr+1,x\n sta dp+1\n ldx streamleft\n@stream:\n ldy #0\n lda (dp),y\n sta lsrc\n iny\n lda (dp),y\n sta lsrc+1\n iny\n lda (dp),y\n sta lend\n iny\n lda (dp),y\n sta lend+1\n iny\n lda (dp),y\n sta ldst\n iny\n lda (dp),y\n sta ldst+1\n clc\n lda dp\n adc #6\n sta dp\n bcc @next\n inc dp+1\n@next:\n stx savex\n jsr unlz4\n ldx savex\n dex\n bne @stream\n ldx seg\n inx\n lda foldflags,x\n beq @whole\n jsr unfold\n@whole:\n lda #$35\n sta $01\n lda #0\n tay\n@clear:\n sta SCREENA,y\n sta SCREENA+$100,y\n sta SCREENA+$200,y\n sta SCREENA+$300,y\n sta SCREENB,y\n sta SCREENB+$100,y\n sta SCREENB+$200,y\n sta SCREENB+$300,y\n sta SCREENA+$400,y\n sta SCREENA+$500,y\n sta SCREENA+$600,y\n sta SCREENA+$700,y\n sta SCREENA+$800,y\n sta SCREENA+$900,y\n sta SCREENA+$A00,y\n sta SCREENA+$B00,y\n iny\n bne @clear")
 	emit(" ldy #19\n@copy:\n lda (dp),y\n sta $%04X,y\n dey\n bpl @copy\n lda #$40\n sta scrhi\n lda #0\n sta build\n lda #1\n jsr remapstep\n lda #$44\n sta scrhi\n lda #88\n sta build\n lda #0\n jsr remapstep\n lda #$48\n sta scrhi\n lda #96\n sta build\n lda #0\n jsr remapstep\n lda #$40\n sta scrhi\n lda #104\n sta build\n lda #0\n jsr remapstep\n lda #0\n sta build\n rts", demoConsts)
 	emit("decodesegment:\n jsr decodecore\n decodedone:\n@wait:\n lda $DC06\n eor #$FF\n cmp #31\n bcc @wait\n@sync:\n lda $D011\n bpl @sync\n lda $D012\n cmp #11\n bcc @sync\n lda #2\n sta mode\n lda #<irqframe\n sta irqnext\n lda #>irqframe\n sta irqnext+1\n lda #10\n sta $D012\n lda #$AB\n sta $D011\n lda #1\n sta $D019\n sta $D01A\n rts")
 	emit("unlz4:\n@token:\n lda lsrc\n cmp lend\n lda lsrc+1\n sbc lend+1\n bcc @go\n rts\n@go:\n ldy #0\n lda (lsrc),y\n sta tok\n inc lsrc\n bne @a\n inc lsrc+1\n@a:\n lsr\n lsr\n lsr\n lsr\n beq @afterlit\n cmp #15\n beq @longlit\n tax\n@lit:\n lda (lsrc),y\n sta (ldst),y\n iny\n dex\n bne @lit\n tya\n clc\n adc lsrc\n sta lsrc\n bcc @s1\n inc lsrc+1\n@s1:\n tya\n clc\n adc ldst\n sta ldst\n bcc @afterlit\n inc ldst+1\n jmp @afterlit")
@@ -355,6 +363,14 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	emit("fsline: .byte %s\nfsblock: .byte %s", joinNumbers(fsline), joinNumbers(fsblock))
 	emit("irqtrampoline:\n pha\n txa\n pha\n tya\n pha\n jmp (irqnext)")
 	emit("installirq:\n ldx #7\n@copy:\n lda irqtrampoline,x\n sta $0130,x\n dex\n bpl @copy\n lda #$30\n sta $FFFE\n lda #$01\n sta $FFFF\n lda #<irqframe\n sta irqnext\n lda #>irqframe\n sta irqnext+1\n lda #10\n sta $D012\n lda #$AB\n sta $D011\n lda #1\n sta $D019\n sta $D01A\n cli\n rts")
+	source.WriteString(demoUnfoldSource())
+	flags := make([]int, len(segments))
+	for number, segment := range segments {
+		if segment.study.folded() {
+			flags[number] = 1
+		}
+	}
+	emit("foldflags: .byte %s", joinNumbers(flags))
 	palette := demoFadePalette()
 	emit("fadepal:")
 	for level := range palette {

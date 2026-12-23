@@ -19,7 +19,7 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 ## Study (bandstudy.go, bandsprites.go)
 
 - Quality is measured against the idealised continuous grey 0-1-0 (blurred 3x3 tone error, 0-100). With the sprite underlay at
-  2x2 sprite pixels: segment 1 2.25, segment 2 2.95, segment 3 2.36, segment 4 2.87.
+  2x2 sprite pixels: segment 1 2.24, segment 2 2.95, segment 3 2.32, segment 4 2.87.
 - Pixel rule: a dither first picks the ring entry next to the ideal value (floor, or floor plus one by the Bayer threshold), then the
   pixel shows the nearest colour its cell offers (foreground, or the background or sprite colour). The pair cost in the fit is the
   expectation of that rule over the dither phase: `(1 - f) * gap(floor, nearest colour) + f * gap(floor + 1, nearest colour)` with
@@ -52,7 +52,7 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - Each segment is 320 calls (frames): 288 visible, the fade-out from call 262, black from call 289 for 32 frames. The next
   segment starts on a frame boundary.
 - All four segments are stored as LZ4 packs (6-14 streams each: the cell index tables and the bitmaps, split so they fit the free
-  regions), about 50.7 KB in total, code about 3.9 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
+  regions), about 39.1 KB in total, code about 3.9 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
   (including the I/O hole). Streams are placed by a randomised best-fit.
 - Runtime buffers live in `$0200-$07FF` (cell index tables `$0200` and `$0440`, remap tables `$0680`, constants `$06D0`) and are not part
   of the PRG; the two index tables are packed as one stream.
@@ -60,9 +60,18 @@ shift of the class index. The C64 version keeps that structure: the picture is d
   both screens are zeroed after the decode.
 - Black period: raster IRQ, sprites and display off; CIA1 timers A and B count frames (timer B counts timer A underflows); the
   decode runs with `$01=$30` (all RAM, the packs may sit under I/O); at the end the code waits for the frame count and a raster
-  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 29.0-30.5 of
+  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 28.5-29.8 of
   the 32 frames.
 - LZ4 was chosen over deflate: deflate decoding costs 100-225 cycles per byte, too slow for the gap.
+
+## Half-turn fold (bandfold.go)
+
+- Segments 1 and 3 look the same after a half turn. They store the top 12 cell rows of each bitmap, the sprite images of
+  columns 0-3 and the first 288 cell colour pairs; the 6502 builds the rest after decoding (`unfold`).
+- The fit copies each cell and its sprite codes from its half-turn partner, ties the own colours of columns c and 7-c, and uses a
+  Bayer matrix whose thresholds are equal for half-turn partners (32 levels). Quality does not drop.
+- The other segments keep plain Bayer: segment 4 loses 0.12 with the paired matrix, and segment 2 is only mirror symmetric,
+  which turns the 50% checkerboard into its inverse.
 
 ## Fade-in
 

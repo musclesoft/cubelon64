@@ -194,7 +194,13 @@ func (underlay *spriteUnderlay) realise(study *bandStudy, bank int) []int {
 	study.back[bank] = make([]int, 24*24)
 	study.fore[bank] = make([]int, 24*24)
 	for cell := 0; cell < 24*24; cell++ {
-		_, foreground, background := underlay.cellBest(study, bank, cell)
+		mirrored := study.folded() && cell >= foldCells
+		var foreground, background int
+		if mirrored {
+			foreground, background = study.fore[bank][2*foldCells-1-cell], study.back[bank][2*foldCells-1-cell]
+		} else {
+			_, foreground, background = underlay.cellBest(study, bank, cell)
+		}
 		study.back[bank][cell], study.fore[bank][cell] = background, foreground
 		fixed := underlay.fixedColours(cell, bank)
 		options := [4]int{background, fixed[0], fixed[1], fixed[2]}
@@ -207,6 +213,9 @@ func (underlay *spriteUnderlay) realise(study *bandStudy, bank int) []int {
 				if cost := underlay.groupCost(study, bank, group, foreground, level); cost < bestCost {
 					code, bestCost = candidate, cost
 				}
+			}
+			if mirrored {
+				code = int(underlay.codes[bank][len(study.phase)-1-group[0]])
 			}
 			for _, index := range group {
 				set := []int{foreground}

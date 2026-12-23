@@ -59,6 +59,10 @@ func (study *bandStudy) load() {
 		study.phase[index] = float64(class) / 256
 	}
 	study.threshold = bayer(8)
+	if study.folded() {
+		study.threshold = halfTurnThresholds(study.threshold)
+		study.ownGroups = [][]int{{0, 7}, {1, 6}, {2, 5}, {3, 4}}
+	}
 }
 
 func bayer(size int) []float64 {
