@@ -99,8 +99,8 @@ func runBandDemo() {
 
 func (segment *demoSegment) streams() []demoStream {
 	var result []demoStream
-	add := func(destination int, data []byte) {
-		packed := lz4Compress(data)
+	add := func(destination int, data []byte, skip []bool) {
+		packed := lz4CompressSkipping(data, skip)
 		lz4Decompress(packed, len(data))
 		result = append(result, demoStream{destination: destination, packed: packed, size: len(data)})
 	}
@@ -109,19 +109,22 @@ func (segment *demoSegment) streams() []demoStream {
 	if folded {
 		cells = foldCells
 	}
-	add(-1, append(segment.indices(0)[:cells:cells], segment.indices(1)[:cells]...))
+	indicesA, skipA := segment.storedIndices(0)
+	indicesB, skipB := segment.storedIndices(1)
+	add(-1, append(indicesA[:cells:cells], indicesB[:cells]...), append(skipA[:cells:cells], skipB[:cells]...))
 	for _, base := range []int{bandBankA, bandBankB} {
 		bitmap := segment.memory[base+bandBitmapOffset : base+bandBitmapOffset+8000]
 		pieces := demoLaterPieces
 		if segment.index == 0 {
 			pieces = demoFirstPieces
 		}
+		bitmap, skip := segment.storedBitmap(bitmap)
 		if folded {
-			bitmap, pieces = foldedBitmap(bitmap), max(1, pieces/2)
+			pieces = max(1, pieces/2)
 		}
 		for piece := 0; piece < pieces; piece++ {
 			from, to := piece*len(bitmap)/pieces, (piece+1)*len(bitmap)/pieces
-			add(base+bandBitmapOffset+from, bitmap[from:to])
+			add(base+bandBitmapOffset+from, bitmap[from:to], skip[from:to])
 		}
 	}
 	return result
@@ -278,7 +281,7 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	}
 	emit(".zeropage")
 	emit(".exportzp step, framecount, remapflag, target, calll, callh, seg, mode, shown, build, decodeflag, vstep, vshown")
-	for _, name := range []string{"step", "phase", "remapflag", "target", "rot", "bankx", "bank8", "rows", "framecount", "tmp", "value", "fbase", "fcount", "calll", "callh", "seg", "mode", "shown", "build", "decodeflag", "vstep", "vshown", "fadein", "scrhi", "evend", "srot", "sbankx", "sbank8", "lnext", "trans", "tlevel", "tstep", "trstep", "savex", "streamleft", "qlow", "qhigh", "tok", "cnt"} {
+	for _, name := range []string{"step", "phase", "remapflag", "target", "rot", "bankx", "bank8", "rows", "framecount", "tmp", "value", "fbase", "fcount", "calll", "callh", "seg", "mode", "shown", "build", "decodeflag", "vstep", "vshown", "fadein", "segflags", "scrhi", "evend", "srot", "sbankx", "sbank8", "lnext", "trans", "tlevel", "tstep", "trstep", "savex", "streamleft", "qlow", "qhigh", "tok", "cnt"} {
 		emit("%s: .res 1", name)
 	}
 	for _, name := range []string{"idp", "scp", "irqnext", "dp", "lsrc", "lend", "ldst", "cs", "cd", "len", "moff"} {
@@ -301,8 +304,8 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	emit("decodesegment:\n jsr decodecore\n decodedone:\n@wait:\n lda $DC06\n eor #$FF\n cmp #31\n bcc @wait\n@sync:\n lda $D011\n bpl @sync\n lda $D012\n cmp #11\n bcc @sync\n lda #2\n sta mode\n lda #<irqframe\n sta irqnext\n lda #>irqframe\n sta irqnext+1\n lda #10\n sta $D012\n lda #$AB\n sta $D011\n lda #1\n sta $D019\n sta $D01A\n rts")
 	emit("unlz4:\n@token:\n lda lsrc\n cmp lend\n lda lsrc+1\n sbc lend+1\n bcc @go\n rts\n@go:\n ldy #0\n lda (lsrc),y\n sta tok\n inc lsrc\n bne @a\n inc lsrc+1\n@a:\n lsr\n lsr\n lsr\n lsr\n beq @afterlit\n cmp #15\n beq @longlit\n tax\n@lit:\n lda (lsrc),y\n sta (ldst),y\n iny\n dex\n bne @lit\n tya\n clc\n adc lsrc\n sta lsrc\n bcc @s1\n inc lsrc+1\n@s1:\n tya\n clc\n adc ldst\n sta ldst\n bcc @afterlit\n inc ldst+1\n jmp @afterlit")
 	emit("@longlit:\n sta len\n lda #0\n sta len+1\n@litext:\n ldy #0\n lda (lsrc),y\n inc lsrc\n bne @b\n inc lsrc+1\n@b:\n tax\n clc\n adc len\n sta len\n bcc @c\n inc len+1\n@c:\n cpx #255\n beq @litext\n lda lsrc\n sta cs\n lda lsrc+1\n sta cs+1\n lda ldst\n sta cd\n lda ldst+1\n sta cd+1\n jsr copyrun\n lda cs\n sta lsrc\n lda cs+1\n sta lsrc+1\n lda cd\n sta ldst\n lda cd+1\n sta ldst+1")
-	emit("@afterlit:\n lda lsrc\n cmp lend\n lda lsrc+1\n sbc lend+1\n bcc @havematch\n rts\n@havematch:\n ldy #0\n lda (lsrc),y\n sta moff\n iny\n lda (lsrc),y\n sta moff+1\n lda lsrc\n clc\n adc #2\n sta lsrc\n bcc @d\n inc lsrc+1\n@d:\n lda tok\n and #15\n cmp #15\n beq @longmatch\n clc\n adc #4\n tax\n sec\n lda ldst\n sbc moff\n sta cs\n lda ldst+1\n sbc moff+1\n sta cs+1\n ldy #0\n@m:\n lda (cs),y\n sta (ldst),y\n iny\n dex\n bne @m\n tya\n clc\n adc ldst\n sta ldst\n bcs @carry\n jmp @token\n@carry:\n inc ldst+1\n jmp @token")
-	emit("@longmatch:\n sta len\n lda #0\n sta len+1\n@matchext:\n ldy #0\n lda (lsrc),y\n inc lsrc\n bne @e\n inc lsrc+1\n@e:\n tax\n clc\n adc len\n sta len\n bcc @f\n inc len+1\n@f:\n cpx #255\n beq @matchext\n clc\n lda len\n adc #4\n sta len\n bcc @g\n inc len+1\n@g:\n sec\n lda ldst\n sbc moff\n sta cs\n lda ldst+1\n sbc moff+1\n sta cs+1\n lda ldst\n sta cd\n lda ldst+1\n sta cd+1\n jsr copyrun\n lda cd\n sta ldst\n lda cd+1\n sta ldst+1\n jmp @token\n@finish:\n rts")
+	emit("@afterlit:\n lda lsrc\n cmp lend\n lda lsrc+1\n sbc lend+1\n bcc @havematch\n rts\n@havematch:\n ldy #0\n lda (lsrc),y\n sta moff\n iny\n lda (lsrc),y\n sta moff+1\n lda lsrc\n clc\n adc #2\n sta lsrc\n bcc @d\n inc lsrc+1\n@d:\n lda tok\n and #15\n cmp #15\n beq @longmatch\n clc\n adc #4\n tax\n lda moff\n ora moff+1\n bne @copy\n txa\n clc\n adc ldst\n sta ldst\n bcs @carry\n jmp @token\n@copy:\n sec\n lda ldst\n sbc moff\n sta cs\n lda ldst+1\n sbc moff+1\n sta cs+1\n ldy #0\n@m:\n lda (cs),y\n sta (ldst),y\n iny\n dex\n bne @m\n tya\n clc\n adc ldst\n sta ldst\n bcs @carry\n jmp @token\n@carry:\n inc ldst+1\n jmp @token")
+	emit("@longmatch:\n sta len\n lda #0\n sta len+1\n@matchext:\n ldy #0\n lda (lsrc),y\n inc lsrc\n bne @e\n inc lsrc+1\n@e:\n tax\n clc\n adc len\n sta len\n bcc @f\n inc len+1\n@f:\n cpx #255\n beq @matchext\n clc\n lda len\n adc #4\n sta len\n bcc @g\n inc len+1\n@g:\n lda moff\n ora moff+1\n bne @far\n clc\n lda ldst\n adc len\n sta ldst\n lda ldst+1\n adc len+1\n sta ldst+1\n jmp @token\n@far:\n sec\n lda ldst\n sbc moff\n sta cs\n lda ldst+1\n sbc moff+1\n sta cs+1\n lda ldst\n sta cd\n lda ldst+1\n sta cd+1\n jsr copyrun\n lda cd\n sta ldst\n lda cd+1\n sta ldst+1\n jmp @token\n@finish:\n rts")
 	emit("copyrun:\n ldy #0\n ldx len+1\n beq @rest\n@page:\n lda (cs),y\n sta (cd),y\n iny\n bne @page\n inc cs+1\n inc cd+1\n dex\n bne @page\n@rest:\n ldx len\n beq @done\n@byte:\n lda (cs),y\n sta (cd),y\n iny\n dex\n bne @byte\n tya\n clc\n adc cs\n sta cs\n bcc @c1\n inc cs+1\n@c1:\n tya\n clc\n adc cd\n sta cd\n bcc @done\n inc cd+1\n@done:\n rts")
 	emit("remapstep:\n tax\n and #1\n sta bankx\n txa\n lsr\n and #7\n sta rot\n ldx #7\n@pal:\n txa\n clc\n adc rot\n and #7\n ora build\n tay\n lda fadepal,y\n sta LO8,x\n asl\n asl\n asl\n asl\n sta HI8,x\n dex\n bpl @pal")
 	emit(" lda #7\n sta fcount\n@f:\n ldx fcount\n lda HI8,x\n sta tmp\n txa\n asl\n asl\n asl\n ora #7\n tax\n ldy #7\n@b:\n lda LO8,y\n ora tmp\n sta TAB,x\n dex\n dey\n bpl @b\n dec fcount\n bpl @f")
@@ -372,7 +375,10 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	flags := make([]int, len(segments))
 	for number, segment := range segments {
 		if segment.study.folded() {
-			flags[number] = 1
+			flags[number] |= 1
+		}
+		if segment.study.leftRightFolded() {
+			flags[number] |= 2
 		}
 	}
 	emit("foldflags: .byte %s", joinNumbers(flags))

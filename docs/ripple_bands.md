@@ -52,7 +52,7 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - Each segment is 320 calls (frames): 288 visible, the fade-out from call 262, black from call 289 for 32 frames. The next
   segment starts on a frame boundary.
 - All four segments are stored as LZ4 packs (6-14 streams each: the cell index tables and the bitmaps, split so they fit the free
-  regions), about 39.1 KB in total, code about 3.9 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
+  regions), 23.1 KB in total, code 5.1 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
   (including the I/O hole). Streams are placed by a randomised best-fit.
 - Runtime buffers live in `$0200-$07FF` (cell index tables `$0200` and `$0440`, remap tables `$0680`, constants `$06D0`) and are not part
   of the PRG; the two index tables are packed as one stream.
@@ -60,17 +60,29 @@ shift of the class index. The C64 version keeps that structure: the picture is d
   both screens are zeroed after the decode.
 - Black period: raster IRQ, sprites and display off; CIA1 timers A and B count frames (timer B counts timer A underflows); the
   decode runs with `$01=$30` (all RAM, the packs may sit under I/O); at the end the code waits for the frame count and a raster
-  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 28.5-29.8 of
+  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 27.4-29.4 of
   the 32 frames.
 - LZ4 was chosen over deflate: deflate decoding costs 100-225 cycles per byte, too slow for the gap.
+- One extension to LZ4: a match with offset 0 only advances the destination. It covers the bytes `unfold` rebuilds (runs of 16
+  or more), so no time goes into writing zeros that are overwritten. The encoder never matches against skipped bytes.
 
-## Half-turn fold (bandfold.go)
+## Folds (bandfold.go, bandmirror.go, bandrows.go)
 
-- Segments 1, 3 and 4 look the same after a half turn. They store the top 12 cell rows of each bitmap, the sprite images of
-  columns 0-3 and the first 288 cell colour pairs; the 6502 builds the rest after decoding (`unfold`).
-- The fit copies each cell and its sprite codes from its half-turn partner and ties the own colours of columns c and 7-c.
-- With a sprite layout of its own (segments 3 and 4), sprites 4-7 are the half turns of sprites 0-3.
-- Segment 2 is stored whole: it is only mirror symmetric.
+| Segment | Half-turn | Left-right | Stored picture |
+|---|---|---|---|
+| 1, 4 | yes | yes | top-left quarter and two strips |
+| 2 | no | yes | left half and one strip |
+| 3 | yes | no | top half |
+
+- The 6502 builds the rest after decoding (`unfold`): first the left-right mirror (cell colours, bitmap, sprite rows), then
+  the half turn.
+- Half-turn: the fit copies each cell and its sprite codes from its half-turn partner and ties the own colours of columns c and
+  7-c. With a sprite layout of its own (segments 3 and 4), sprites 4-7 are the half turns of sprites 0-3.
+- Left-right: the right half of the fitted picture is replaced by the mirror of the left half.
+- A mirror would leave a visible edge in the dither, so strips are stored as they are: pixel column 96-103 (all lines in
+  segment 2, lines 0-87 in segments 1 and 4) and, for the half turn, the right half of cell row 11. The pixels of the vertical
+  strip are then chosen to match the
+  target while avoiding new vertical or horizontal runs of one colour, using only colours within one step of the true value.
 
 ## Dither patterns (banddither.go)
 
@@ -125,6 +137,5 @@ need to shrink.
 ## Open items
 
 - Animation speed is 16.7 Hz, 48 frames per loop, in all segments, not the ZX speed or phase; no fade-in at a segment start.
-- Memory is tight (a few hundred bytes of pack space spare); folding with a 6502 decoder or prebuilt rotated screens would trade
-  CPU for it, and the CPU has about 19% headroom during playback.
+- The decode of segment 2 has 1.6 frames to spare in the black gap.
 - Only verified on the emulator model.

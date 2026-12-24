@@ -59,9 +59,7 @@ func (study *bandStudy) load() {
 		study.phase[index] = float64(class) / 256
 	}
 	study.threshold = ditherThresholds(ditherRanks[study.segment])
-	if study.folded() {
-		study.ownGroups = [][]int{{0, 7}, {1, 6}, {2, 5}, {3, 4}}
-	}
+	study.ownGroups = [][]int{{0, 7}, {1, 6}, {2, 5}, {3, 4}}
 }
 
 func bayer(size int) []float64 {

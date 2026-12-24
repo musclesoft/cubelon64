@@ -12,6 +12,14 @@ var (
 )
 
 func (study *bandStudy) buildChosenUnderlay() (*spriteUnderlay, [2][]int) {
+	underlay, levels := study.buildSegmentUnderlay()
+	if study.leftRightFolded() {
+		study.mirrorLeftRight(underlay, levels)
+	}
+	return underlay, levels
+}
+
+func (study *bandStudy) buildSegmentUnderlay() (*spriteUnderlay, [2][]int) {
 	if study.paired() {
 		return study.buildPairedUnderlay()
 	}

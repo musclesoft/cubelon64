@@ -3,8 +3,9 @@ package main
 import "fmt"
 
 const (
-	lz4Minimum = 4
-	lz4Window  = 65535
+	lz4LongSkip = 16
+	lz4Minimum  = 4
+	lz4Window   = 65535
 )
 
 type lz4Step struct {
@@ -12,8 +13,25 @@ type lz4Step struct {
 }
 
 func lz4Compress(data []byte) []byte {
+	return lz4CompressSkipping(data, make([]bool, len(data)))
+}
+
+func lz4CompressSkipping(data []byte, skip []bool) []byte {
 	size := len(data)
 	limit := size - 5
+	skipped := make([]int, size+1)
+	for position := size - 1; position >= 0; position-- {
+		if skip[position] {
+			skipped[position] = skipped[position+1] + 1
+		}
+	}
+	reach := make([]int, size+1)
+	for position, next := size-1, size; position >= 0; position-- {
+		if skipped[position] >= lz4LongSkip {
+			next = position
+		}
+		reach[position] = next - position
+	}
 	heads := map[uint32][]int{}
 	key := func(position int) uint32 {
 		return uint32(data[position]) | uint32(data[position+1])<<8 | uint32(data[position+2])<<16 | uint32(data[position+3])<<24
@@ -31,7 +49,7 @@ func lz4Compress(data []byte) []byte {
 				continue
 			}
 			length := 0
-			for position+length < limit && data[earlier+length] == data[position+length] {
+			for position+length < limit && length < reach[position] && !skip[earlier+length%(position-earlier)] && data[earlier+length] == data[position+length] {
 				length++
 			}
 			if length >= lz4Minimum {
@@ -52,6 +70,10 @@ func lz4Compress(data []byte) []byte {
 		heads[key(position)] = append(heads[key(position)], position)
 	}
 	for position := size - 1; position >= 0; position-- {
+		if run := skipped[position]; run >= lz4LongSkip {
+			best[position] = lz4Step{best[position+run].cost + 3 + (run-lz4Minimum+240)/255, run, 0}
+			continue
+		}
 		if best[position+1].cost+1 < best[position].cost {
 			best[position] = lz4Step{best[position+1].cost + 1, 0, 0}
 		}
@@ -139,6 +161,10 @@ func lz4Decompress(packed []byte, size int) []byte {
 		position += 2
 		length := readLength(int(token&15)) + lz4Minimum
 		for index := 0; index < length; index++ {
+			if offset == 0 {
+				output = append(output, 0)
+				continue
+			}
 			output = append(output, output[len(output)-offset])
 		}
 	}
