@@ -52,7 +52,7 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - Each segment is 320 calls (frames): 288 visible, the fade-out from call 262, black from call 289 for 32 frames. The next
   segment starts on a frame boundary.
 - All four segments are stored as LZ4 packs (6-14 streams each: the cell index tables and the bitmaps, split so they fit the free
-  regions), 23.1 KB in total, code 5.1 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
+  regions), 23.1 KB in total, code 5.0 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
   (including the I/O hole). Streams are placed by a randomised best-fit.
 - Runtime buffers live in `$0200-$07FF` (cell index tables `$0200` and `$0440`, remap tables `$0680`, constants `$06D0`) and are not part
   of the PRG; the two index tables are packed as one stream.

@@ -91,8 +91,8 @@ func demoUnfoldSource(segments []*demoSegment) string {
 	emit := func(format string, arguments ...any) {
 		fmt.Fprintf(&source, format+"\n", arguments...)
 	}
-	emit("initreverse:\n ldx #0\n@entry:\n stx tmp\n ldy #8\n@bit:\n lsr tmp\n rol\n dey\n bne @bit\n sta REVBITS,x\n inx\n bne @entry\n rts")
-	emit("unfold:\n stx segflags\n cpx #0\n bne @tables\n jsr clearlower\n@tables:\n ldx #0\n@entry:\n txa\n sta IDENTITY,x\n lda REVBITS,x\n and #$AA\n lsr\n sta tmp\n lda REVBITS,x\n and #$55\n asl\n ora tmp\n sta REVPAIRS,x\n inx\n bne @entry")
+	emit("initreverse:\n ldx #0\n stx REVBITS\n inx\n@entry:\n txa\n lsr\n tay\n lda REVBITS,y\n ror\n sta REVBITS,x\n inx\n bne @entry\n rts")
+	emit("unfold:\n stx segflags\n ldx #0\n@entry:\n txa\n sta IDENTITY,x\n lda REVBITS,x\n and #$AA\n lsr\n sta tmp\n lda REVBITS,x\n and #$55\n asl\n ora tmp\n sta REVPAIRS,x\n inx\n bne @entry")
 	emit(" ldx segflags\n lda foldflags,x\n sta segflags\n and #1\n bne @turned\n jmp leftright\n@turned:")
 	emit(" ldx #0\n@move:\n lda indexa+%d,x\n sta indexb,x\n lda indexa+%d,x\n sta indexb+%d,x\n inx\n cpx #%d\n bne @move", foldCells, foldCells+foldIndexChunk, foldIndexChunk, foldIndexChunk)
 	emit(" lda segflags\n and #2\n beq halfturn\n jsr leftright")
@@ -115,17 +115,6 @@ func demoUnfoldSource(segments []*demoSegment) string {
 	emit("spritejobs:\n ldx seg\n inx\n lda jobend,x\n sta savex\n lda jobfirst,x\n sta rows\n@job:\n ldx rows\n cpx savex\n beq @done\n lda joblen,x\n sta len\n lda jobtolo,x\n sta cd\n lda jobtohi,x\n clc\n adc value\n sta cd+1\n lda jobtable,x\n beq @zero\n sta mirrortable+2\n lda jobfromlo,x\n sta cs\n lda jobfromhi,x\n clc\n adc value\n sta cs+1\n jsr mirror\n jmp @next\n@zero:\n ldy len\n dey\n@clear:\n sta (cd),y\n dey\n bpl @clear\n@next:\n inc rows\n jmp @job\n@done:\n rts")
 	emit(leftRightSource())
 	emit("mirror:\n lda cs\n sta mirrorfrom+1\n lda cs+1\n sta mirrorfrom+2\n lda cd\n sta mirrorto+1\n lda cd+1\n sta mirrorto+2\n ldy len\n dey\n ldx #0\nmirrorbyte:\nmirrorfrom:\n lda $FFFF,x\n sta mirrortable+1\nmirrortable:\n lda $0700\nmirrorto:\n sta $FFFF,y\n dey\n inx\n cpx len\n bne mirrorbyte\n rts")
-	emit("clearlower:")
-	for _, base := range []int{bandBankA, bandBankB} {
-		start := base + bandBitmapOffset + foldBitmapSize
-		pages := (8000 - foldBitmapSize) / 256
-		emit(" lda #0\n ldx #0\n@page%d:", base>>8)
-		for page := 0; page < pages; page++ {
-			emit(" sta $%04X,x", start+page*256)
-		}
-		emit(" sta $%04X,x\n inx\n bne @page%d", base+bandBitmapOffset+8000-256, base>>8)
-	}
-	emit(" rts")
 	var jobs []unfoldJob
 	var first, last []int
 	for _, segment := range segments {
