@@ -11,6 +11,11 @@ const (
 	pairCellWidth = pairWidth / 8
 )
 
+var (
+	pairedHires = [pairCount]int{0, 1, 5, 4}
+	pairedMulti = [pairCount]int{2, 3, 7, 6}
+)
+
 type pairedColours struct {
 	hires, multi [pairCount]int
 	shared       [2]int
@@ -33,8 +38,9 @@ type pairedFitter struct {
 
 func (study *bandStudy) buildPairedUnderlay() (*spriteUnderlay, [2][]int) {
 	underlay := &spriteUnderlay{layout: &underlayLayout{}}
-	for sprite := range underlay.layout.sprites {
-		underlay.layout.sprites[sprite] = layoutSprite{expand: true, multi: sprite >= pairCount, x: sprite % pairCount * pairWidth}
+	for pair := 0; pair < pairCount; pair++ {
+		underlay.layout.sprites[pairedHires[pair]] = layoutSprite{expand: true, x: pair * pairWidth}
+		underlay.layout.sprites[pairedMulti[pair]] = layoutSprite{expand: true, multi: true, x: pair * pairWidth}
 	}
 	var levels [2][]int
 	for bank := 0; bank < 2; bank++ {
@@ -42,7 +48,7 @@ func (study *bandStudy) buildPairedUnderlay() (*spriteUnderlay, [2][]int) {
 		colours := fitter.optimise()
 		underlay.shared[bank] = colours.shared
 		for pair := 0; pair < pairCount; pair++ {
-			underlay.own[bank][pair], underlay.own[bank][pairCount+pair] = colours.hires[pair], colours.multi[pair]
+			underlay.own[bank][pairedHires[pair]], underlay.own[bank][pairedMulti[pair]] = colours.hires[pair], colours.multi[pair]
 		}
 		levels[bank] = fitter.realise(colours, underlay.layout)
 		fmt.Printf("bank %d paired sprites: shared %v, hires %v, multi %v\n", bank, colours.shared, colours.hires, colours.multi)
@@ -196,9 +202,9 @@ func (fitter *pairedFitter) realise(colours pairedColours, sprites *underlayLayo
 		for number, pixel := range studyCellPixels(cell) {
 			line, x := number/16, number%8
 			if choice.hires[line][x/2] {
-				sprites.codes[bank][pair][pixel] = 1
+				sprites.codes[bank][pairedHires[pair]][pixel] = 1
 			}
-			sprites.codes[bank][pairCount+pair][pixel] = choice.multi[line][x/4]
+			sprites.codes[bank][pairedMulti[pair]][pixel] = choice.multi[line][x/4]
 			set := []int{choice.fore}
 			if level := choice.behind[line][x/2]; level != choice.fore {
 				set = append(set, level)

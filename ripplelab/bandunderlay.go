@@ -42,17 +42,46 @@ func (underlay *spriteUnderlay) spriteRow(bank, sprite, line int) uint32 {
 	packed := uint32(0)
 	for pixel := 0; pixel < 24/bits; pixel++ {
 		code := uint8(0)
-		if line >= 0 && line < imageSize {
-			index := line*imageSize + shape.x + pixel*shape.pixelWidth()
-			if underlay.layout != nil {
-				code = underlay.layout.codes[bank][sprite][index]
-			} else {
-				code = underlay.codes[bank][index]
-			}
+		if codes := underlay.spriteCodes(bank, sprite); line >= 0 && (line+1)*imageSize <= len(codes) {
+			code = codes[line*imageSize+shape.x+pixel*shape.pixelWidth()]
 		}
 		packed = packed<<bits | uint32(code)
 	}
 	return packed
+}
+
+func (underlay *spriteUnderlay) spriteCodes(bank, sprite int) []uint8 {
+	if underlay.layout != nil {
+		return underlay.layout.codes[bank][sprite]
+	}
+	return underlay.codes[bank]
+}
+
+func (underlay *spriteUnderlay) levelAt(bank, index, back int) int {
+	x := index % imageSize
+	for sprite := 0; sprite < 8; sprite++ {
+		shape := underlay.spriteShape(sprite)
+		if x < shape.x || x >= shape.x+shape.width() {
+			continue
+		}
+		code := underlay.spriteCodes(bank, sprite)[index]
+		if code == 0 {
+			continue
+		}
+		if shape.multi {
+			return [3]int{underlay.shared[bank][0], underlay.own[bank][sprite], underlay.shared[bank][1]}[code-1]
+		}
+		return underlay.own[bank][sprite]
+	}
+	return back
+}
+
+func (underlay *spriteUnderlay) spriteUnit(sprite int) int {
+	return underlay.spriteShape(sprite).width() / 12
+}
+
+func (underlay *spriteUnderlay) unitCode(bank, sprite, unit, row int) uint8 {
+	return uint8(underlay.spriteRow(bank, sprite, row/2*2) >> (22 - 2*unit) & 3)
 }
 
 func (underlay *spriteUnderlay) spritePositions() ([8]int, int) {

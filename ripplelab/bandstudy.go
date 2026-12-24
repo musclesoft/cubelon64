@@ -58,9 +58,8 @@ func (study *bandStudy) load() {
 	for index, class := range field.classes {
 		study.phase[index] = float64(class) / 256
 	}
-	study.threshold = bayer(8)
+	study.threshold = ditherThresholds(ditherRanks[study.segment])
 	if study.folded() {
-		study.threshold = halfTurnThresholds(study.threshold)
 		study.ownGroups = [][]int{{0, 7}, {1, 6}, {2, 5}, {3, 4}}
 	}
 }

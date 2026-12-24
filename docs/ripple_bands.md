@@ -66,12 +66,18 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 
 ## Half-turn fold (bandfold.go)
 
-- Segments 1 and 3 look the same after a half turn. They store the top 12 cell rows of each bitmap, the sprite images of
+- Segments 1, 3 and 4 look the same after a half turn. They store the top 12 cell rows of each bitmap, the sprite images of
   columns 0-3 and the first 288 cell colour pairs; the 6502 builds the rest after decoding (`unfold`).
-- The fit copies each cell and its sprite codes from its half-turn partner, ties the own colours of columns c and 7-c, and uses a
-  Bayer matrix whose thresholds are equal for half-turn partners (32 levels). Quality does not drop.
-- The other segments keep plain Bayer: segment 4 loses 0.12 with the paired matrix, and segment 2 is only mirror symmetric,
-  which turns the 50% checkerboard into its inverse.
+- The fit copies each cell and its sprite codes from its half-turn partner and ties the own colours of columns c and 7-c.
+- With a sprite layout of its own (segments 3 and 4), sprites 4-7 are the half turns of sprites 0-3.
+- Segment 2 is stored whole: it is only mirror symmetric.
+
+## Dither patterns (banddither.go)
+
+- Each segment has its own 8x8 pattern, found by swapping thresholds to lower the sum of the blurred 3x3 and 7x7 errors of
+  that segment's picture. The fit does not read the pattern; it only picks which of two colours each pixel takes.
+- Segments 1, 3 and 4 need equal thresholds for half-turn partners (32 levels); segment 2 uses all 64.
+- Blurred 3x3 error: 1.97, 2.74, 1.97 and 2.43 for segments 1-4.
 
 ## Fade-in
 

@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -21,23 +20,7 @@ type unfoldJob struct {
 }
 
 func (study *bandStudy) folded() bool {
-	return study.segment == 1 || study.segment == 3
-}
-
-func halfTurnThresholds(threshold []float64) []float64 {
-	paired := make([]float64, len(threshold))
-	for index := range threshold {
-		paired[index] = threshold[index] + threshold[len(threshold)-1-index]
-	}
-	order := append([]float64(nil), paired...)
-	slices.Sort(order)
-	order = slices.Compact(order)
-	result := make([]float64, len(threshold))
-	for index, value := range paired {
-		position, _ := slices.BinarySearch(order, value)
-		result[index] = (float64(position) + 0.5) / float64(len(order))
-	}
-	return result
+	return study.segment != 2
 }
 
 func foldedBitmap(area []byte) []byte {
