@@ -21,6 +21,13 @@ type VIC struct {
 	cycleInLine int
 	badLine     bool
 
+	busLowCycles            int
+	displayState            bool
+	matrix                  [40]byte
+	matrixColumn            int
+	rowCounter              int
+	videoBase, videoCounter int
+
 	// TimedRead is set when the CPU read a register whose value changes with
 	// the cycle (raster, interrupt flags), see Retire.
 	TimedRead bool
@@ -42,8 +49,11 @@ type VIC struct {
 
 // LineState is what the VIC-II displays on one raster line.
 type LineState struct {
-	Registers [47]byte
-	Sprites   [8]SpriteLine
+	Registers  [47]byte
+	Sprites    [8]SpriteLine
+	Idle       bool
+	Matrix     [40]byte
+	RowCounter int
 }
 
 // SpriteLine is the sprite data a sprite shows on one raster line.

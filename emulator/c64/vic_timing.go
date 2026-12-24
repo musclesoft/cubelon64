@@ -1,7 +1,8 @@
 package c64
 
 // Cycle-level VIC-II (6569, PAL) behavior that raster effects depend on: sprite DMA with its
-// MCBASE counter and Y expansion flip-flop, and the cycles the VIC takes from the CPU for
+// MCBASE counter, Y expansion flip-flop and crunch, the row and video counters with late bad
+// lines, and the cycles the VIC takes from the CPU for
 // bad lines and sprite DMA. The CPU is run instruction by instruction; Retire gives every
 // cycle of the instruction to the VIC first, so register writes land on the cycle the CPU
 // performs them and the CPU waits for the cycles the VIC owns.
@@ -15,13 +16,20 @@ const (
 	firstBadLine = 0x30
 	lastBadLine  = 0xF7
 
-	badLineBusLowCycle    = 12
-	badLineFirstReadStop  = 12
-	badLineFirstWriteHalt = 15
-	badLineLastCycle      = 54
+	badLineBusLowCycle = 12
+	badLineLastCycle   = 54
+	busLowLead         = 3
 
-	mcBaseFirstCycle    = 15
-	mcBaseSecondCycle   = 16
+	rowResetCycle    = 14
+	firstMatrixCycle = 15
+	textRecordCycle  = 15
+	graphicsCycle    = 55
+	videoCounterMask = 0x3FF
+	noBusMatrixByte  = 0xFF
+
+	spriteCrunchCycle   = 14
+	mcBaseCycle         = 15
+	spriteCounterMask   = 63
 	flipFlopCycle       = 55
 	yMatchFirstCycle    = 55
 	yMatchSecondCycle   = 56
@@ -81,12 +89,19 @@ func (v *VIC) commitWrites() {
 		if write.reg == VIC_SPR_EXP_Y {
 			for n := range v.sprites {
 				if write.val&(1<<n) == 0 {
-					v.sprites[n].expandFlipFlop = true
+					v.clearExpansion(&v.sprites[n])
 				}
 			}
 		}
 	}
 	v.pending = v.pending[:0]
+}
+
+func (v *VIC) clearExpansion(sprite *spriteState) {
+	if !sprite.expandFlipFlop && v.cycleInLine == spriteCrunchCycle {
+		sprite.mc = 0x2A&(sprite.mcBase&sprite.mc) | 0x15&(sprite.mcBase|sprite.mc)
+	}
+	sprite.expandFlipFlop = true
 }
 
 func (v *VIC) stepCycle() {
@@ -100,16 +115,20 @@ func (v *VIC) stepCycle() {
 	}
 	cycle := v.cycleInLine
 
+	v.stepBadLine(cycle)
 	switch cycle {
 	case 1:
-		v.badLine = false
 		v.compareRaster()
-	case badLineBusLowCycle:
-		v.badLine = v.isBadLine()
-	case mcBaseFirstCycle:
-		v.stepMCBase(2)
-	case mcBaseSecondCycle:
-		v.stepMCBase(1)
+		if v.RasterLine == 0 {
+			v.videoBase = 0
+		}
+	case rowResetCycle:
+		v.videoCounter, v.matrixColumn = v.videoBase, 0
+		if v.badLine {
+			v.rowCounter = 0
+		}
+	case mcBaseCycle:
+		v.stepMCBase()
 	case flipFlopCycle:
 		v.toggleExpandFlipFlops()
 	}
@@ -118,6 +137,10 @@ func (v *VIC) stepCycle() {
 		v.startSpriteDMA()
 	case displayCheckCycle:
 		v.checkSpriteDisplay()
+		v.stepRowCounter()
+	}
+	if cycle >= firstMatrixCycle && cycle <= badLineLastCycle && v.displayState {
+		v.fetchMatrix()
 	}
 	for n, pointerCycle := range spritePointerCycle {
 		if cycle == pointerCycle {
@@ -127,8 +150,10 @@ func (v *VIC) stepCycle() {
 	switch cycle {
 	case spriteRecordCycle:
 		v.recordSprites()
-	case mcBaseFirstCycle:
+	case textRecordCycle:
 		v.recordTextRow()
+	case graphicsCycle:
+		v.recordGraphics()
 	}
 }
 
@@ -150,13 +175,48 @@ func (v *VIC) isBadLine() bool {
 		byte(v.RasterLine&7) == control&7
 }
 
-func (v *VIC) stepMCBase(increment int) {
+func (v *VIC) stepBadLine(cycle int) {
+	v.badLine = v.isBadLine()
+	if v.badLine {
+		v.displayState = true
+	}
+	if v.badLine && cycle >= badLineBusLowCycle && cycle <= badLineLastCycle {
+		v.busLowCycles++
+	} else {
+		v.busLowCycles = 0
+	}
+}
+
+func (v *VIC) stepRowCounter() {
+	if v.rowCounter == 7 {
+		v.videoBase = v.videoCounter
+		v.displayState = v.badLine
+	}
+	if v.displayState {
+		v.rowCounter = (v.rowCounter + 1) & 7
+	}
+}
+
+func (v *VIC) fetchMatrix() {
+	if v.badLine {
+		v.matrix[v.matrixColumn] = noBusMatrixByte
+		if v.busLowCycles > busLowLead {
+			address := int(v.VideoMatrixBase(v.Timed[VIC_MEMPTR])) + v.videoCounter
+			v.matrix[v.matrixColumn] = v.Mem.RAM[address]
+		}
+	}
+	v.videoCounter = (v.videoCounter + 1) & videoCounterMask
+	v.matrixColumn++
+}
+
+func (v *VIC) stepMCBase() {
 	for n := range v.sprites {
 		sprite := &v.sprites[n]
-		if sprite.expandFlipFlop {
-			sprite.mcBase += increment
+		if !sprite.expandFlipFlop {
+			continue
 		}
-		if increment == 1 && sprite.mcBase == spriteMCBaseLimit {
+		sprite.mcBase = sprite.mc
+		if sprite.mcBase == spriteMCBaseLimit {
 			sprite.dma = false
 		}
 	}
@@ -208,9 +268,11 @@ func (v *VIC) fetchSprite(n int) {
 	}
 	bank := uint16(3-v.Mem.VICBank) * 0x4000
 	pointerAddress := v.VideoMatrixBase(v.Timed[VIC_MEMPTR]) + 0x3F8 + uint16(n)
-	dataAddress := bank + uint16(v.Mem.RAM[pointerAddress])*64 + uint16(sprite.mc)
-	copy(sprite.data[:], v.Mem.RAM[dataAddress:dataAddress+spriteDataBytes])
-	sprite.mc += spriteDataBytes
+	blockAddress := bank + uint16(v.Mem.RAM[pointerAddress])*64
+	for i := range sprite.data {
+		sprite.data[i] = v.Mem.RAM[blockAddress+uint16(sprite.mc)]
+		sprite.mc = (sprite.mc + 1) & spriteCounterMask
+	}
 }
 
 func (v *VIC) recordSprites() {
@@ -235,6 +297,15 @@ func (v *VIC) recordTextRow() {
 	}
 }
 
+func (v *VIC) recordGraphics() {
+	if !v.Recording {
+		return
+	}
+	v.allocateLines()
+	line := &v.Lines[v.RasterLine]
+	line.Idle, line.Matrix, line.RowCounter = !v.displayState, v.matrix, v.rowCounter
+}
+
 func (v *VIC) allocateLines() {
 	if v.Lines == nil {
 		v.Lines = make([]LineState, v.MaxRasterLine+1)
@@ -246,8 +317,8 @@ func (v *VIC) allocateLines() {
 // comes 3 cycles later.
 func (v *VIC) cpuHeld(write bool) bool {
 	cycle := v.cycleInLine
-	if v.badLine && cycle >= badLineFirstReadStop && cycle <= badLineLastCycle {
-		if !write || cycle >= badLineFirstWriteHalt {
+	if v.badLine && cycle >= badLineBusLowCycle && cycle <= badLineLastCycle {
+		if !write || v.busLowCycles > busLowLead {
 			return true
 		}
 	}
