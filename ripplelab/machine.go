@@ -62,10 +62,16 @@ func (m *machine) step() uint64 {
 	opcode := m.memory.Read(m.cpu.PC)
 	before := m.cpu.Cycles
 	m.memory.CIA1.AdvanceTo(before)
+	snapshot := *m.cpu
 	m.vic.TimedRead = false
 	m.cpu.Step()
 	nominal := m.cpu.Cycles - before
-	m.cpu.Cycles = m.vic.Retire(before, int(nominal), opcode)
+	end := m.vic.Retire(before, int(nominal), opcode)
+	if m.vic.TimedRead {
+		*m.cpu = snapshot
+		m.cpu.Step()
+	}
+	m.cpu.Cycles = end
 	if m.vic.RasterIRQ {
 		start := m.cpu.Cycles
 		m.cpu.IRQ()
