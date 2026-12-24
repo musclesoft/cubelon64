@@ -147,6 +147,9 @@ func (v *VIC) stepCycle() {
 			v.fetchSprite(n)
 		}
 	}
+	if cycle > firstMatrixCycle && cycle <= graphicsCycle {
+		v.recordFetch(cycle - firstMatrixCycle - 1)
+	}
 	switch cycle {
 	case spriteRecordCycle:
 		v.recordSprites()
@@ -304,6 +307,15 @@ func (v *VIC) recordGraphics() {
 	v.allocateLines()
 	line := &v.Lines[v.RasterLine]
 	line.Idle, line.Matrix, line.RowCounter = !v.displayState, v.matrix, v.rowCounter
+}
+
+func (v *VIC) recordFetch(column int) {
+	if !v.Recording || !v.displayState || v.Timed[VIC_CTRL1]&0x20 == 0 {
+		return
+	}
+	v.allocateLines()
+	address := int(3-v.Mem.VICBank)*0x4000 + int(v.Timed[VIC_MEMPTR]&0x08)<<10 + (v.videoBase+column)&videoCounterMask*8 + v.rowCounter
+	v.Lines[v.RasterLine].Graphics[column] = v.Mem.RAM[address]
 }
 
 func (v *VIC) allocateLines() {

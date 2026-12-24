@@ -49,7 +49,9 @@ type VIC struct {
 
 // LineState is what the VIC-II displays on one raster line.
 type LineState struct {
-	Registers  [47]byte
+	Registers [47]byte
+	// Graphics holds the bytes the bitmap fetches returned, one per column.
+	Graphics   [40]byte
 	Sprites    [8]SpriteLine
 	Idle       bool
 	Matrix     [40]byte
