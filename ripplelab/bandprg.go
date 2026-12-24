@@ -36,7 +36,7 @@ func runBandPRG() {
 	}
 	study := &bandStudy{bands: 8, cellColors: 2, segment: studySetting("RIPPLE_RS_SEGMENT", 1)}
 	study.load()
-	underlay, levels := study.buildUnderlay()
+	underlay, levels := study.buildChosenUnderlay()
 	fmt.Printf("with sprite underlay: %s\n", study.score(levels))
 	memory := make([]byte, 0x10000)
 	study.placeBanks(memory, underlay)
@@ -50,6 +50,12 @@ func runBandPRG() {
 	}
 	copy(memory[codeOrigin:], program.code)
 	path := fmt.Sprintf("build/ripple_bands_segment%d.prg", study.segment)
+	if study.paired() {
+		path = fmt.Sprintf("build/ripple_bands_segment%d_paired.prg", study.segment)
+	}
+	if study.symmetric() {
+		path = fmt.Sprintf("build/ripple_bands_segment%d_symmetric.prg", study.segment)
+	}
 	if err := os.WriteFile(path, append([]byte{0x01, 0x08}, memory[0x0801:]...), 0o644); err != nil {
 		panic(err)
 	}
@@ -79,14 +85,7 @@ func (study *bandStudy) placeBanks(memory []byte, underlay *spriteUnderlay) {
 				top := bandStripeTop(column, stripe)
 				for row := 0; row < 21; row++ {
 					line := top + 2*row
-					var packed uint32
-					for pixel := 0; pixel < 12; pixel++ {
-						code := uint32(0)
-						if line >= 0 && line < imageSize {
-							code = uint32(underlay.codes[bank][line*imageSize+column*24+2*pixel])
-						}
-						packed = packed<<2 | code
-					}
+					packed := underlay.spriteRow(bank, column, line)
 					memory[address+row*3], memory[address+row*3+1], memory[address+row*3+2] = byte(packed>>16), byte(packed>>8), byte(packed)
 				}
 			}
@@ -144,9 +143,11 @@ func bandSource(study *bandStudy, underlay *spriteUnderlay) string {
 	emit(".code\n.byte 0\n.word $080D\n.word 10\n.byte $9E, \"2064\", 0\n.word 0\n.res 3")
 	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #0\n sta $D020\n sta $D021\n sta step\n sta remapflag\n sta framecount\n lda #3\n sta phase")
 	emit(" lda #$7F\n sta $DC0D\n sta $DD0D\n lda $DC0D\n lda $DD0D\n lda #$96\n sta $DD00\n lda #$08\n sta $D016\n lda #$08\n sta $D018\n lda #$3B\n sta $D011")
-	emit(" lda #$FF\n sta $D015\n sta $D017\n sta $D01B\n sta $D01C\n lda #0\n sta $D01D\n lda #$80\n sta $D010")
+	multi, expand := underlay.spriteModes()
+	positions, high := underlay.spritePositions()
+	emit(" lda #$FF\n sta $D015\n sta $D017\n sta $D01B\n lda #$%02X\n sta $D01C\n lda #$%02X\n sta $D01D\n lda #$%02X\n sta $D010", multi, expand, high)
 	for column := 0; column < 8; column++ {
-		emit(" lda #%d\n sta $%04X", (88+24*column)&255, 0xD000+2*column)
+		emit(" lda #%d\n sta $%04X", positions[column], 0xD000+2*column)
 	}
 	emit(" jsr framesprites\n jsr spritecolours\n lda #0\n jsr remapstep\n lda #1\n jsr remapstep\n jsr installirq")
 	emit("mainloop:\n lda remapflag\n beq mainloop\n lda target\n jsr remapstep\n lda #0\n sta remapflag\n jmp mainloop")
@@ -309,11 +310,15 @@ func composeBandFrame(machine *machine) []int {
 					continue
 				}
 				left := (int(registers[2*sprite]) | int(registers[0x10]>>uint(sprite)&1)<<8) - 24 - 64
-				if x < left || x >= left+24 {
+				expand := int(registers[0x1D]>>uint(sprite)) & 1
+				if x < left || x >= left+24<<expand {
 					continue
 				}
-				pair := (x - left) / 2
-				value := state.Sprites[sprite].Data[pair/4] >> uint(6-2*(pair%4)) & 3
+				dot := (x - left) >> expand
+				value := state.Sprites[sprite].Data[dot/8] >> uint(7-dot%8) & 1 << 1
+				if registers[0x1C]>>uint(sprite)&1 == 1 {
+					value = state.Sprites[sprite].Data[dot/8] >> uint(6-dot%8/2*2) & 3
+				}
 				if value == 0 {
 					continue
 				}

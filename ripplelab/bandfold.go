@@ -7,12 +7,18 @@ import (
 )
 
 const (
-	foldBitmapSize = 12 * 320
-	foldCells      = bandCells * bandCells / 2
-	foldIndexChunk = foldCells / 2
-	foldRowBytes   = bandCells * 8
-	foldSpriteRows = 19 * 3
+	foldBitmapSize   = 12 * 320
+	foldCells        = bandCells * bandCells / 2
+	foldIndexChunk   = foldCells / 2
+	foldRowBytes     = bandCells * 8
+	reverseBitsPage  = 0x07
+	reversePairsPage = 0x40
+	spriteSources    = 4
 )
+
+type unfoldJob struct {
+	from, length, table, to int
+}
 
 func (study *bandStudy) folded() bool {
 	return study.segment == 1 || study.segment == 3
@@ -43,7 +49,7 @@ func foldedBitmap(area []byte) []byte {
 	return result
 }
 
-func demoUnfoldSource() string {
+func demoUnfoldSource(segments []*demoSegment) string {
 	var source strings.Builder
 	emit := func(format string, arguments ...any) {
 		fmt.Fprintf(&source, format+"\n", arguments...)
@@ -65,8 +71,8 @@ func demoUnfoldSource() string {
 		to := from + 23*320
 		emit(" lda #<$%04X\n sta cs\n lda #>$%04X\n sta cs+1\n lda #<$%04X\n sta cd\n lda #>$%04X\n sta cd+1\n lda #12\n sta rows\n@picture%d:\n jsr mirror\n clc\n lda cs\n adc #<320\n sta cs\n lda cs+1\n adc #>320\n sta cs+1\n sec\n lda cd\n sbc #<320\n sta cd\n lda cd+1\n sbc #>320\n sta cd+1\n dec rows\n bne @picture%d", from, from, to, to, base>>8, base>>8)
 	}
-	emit(" lda #>REVPAIRS\n sta mirrortable+2\n lda #0\n sta value\n jsr spritebank\n lda #$80\n sta value\n jmp spritebank")
-	emit("spritebank:\n ldx #%d\n@block:\n stx rows\n lda #%d\n sta len\n lda blockfromlo,x\n sta cs\n lda blockfromhi,x\n clc\n adc value\n sta cs+1\n lda blocktolo,x\n sta cd\n lda blocktohi,x\n clc\n adc value\n sta cd+1\n jsr mirror\n ldx rows\n clc\n lda cd\n adc #%d\n sta cd\n bcc @tail\n inc cd+1\n@tail:\n lda blocktailhi,x\n beq @empty\n clc\n adc value\n sta cs+1\n lda blocktaillo,x\n sta cs\n lda #6\n sta len\n jsr mirror\n jmp @next\n@empty:\n ldy #5\n lda #0\n@zero:\n sta (cd),y\n dey\n bpl @zero\n@next:\n ldx rows\n dex\n bpl @block\n rts", 4*bandStripes-1, foldSpriteRows, foldSpriteRows)
+	emit(" lda #0\n sta value\n jsr spritejobs\n lda #$80\n sta value\n jmp spritejobs")
+	emit("spritejobs:\n ldx seg\n inx\n lda jobend,x\n sta savex\n lda jobfirst,x\n sta rows\n@job:\n ldx rows\n cpx savex\n beq @done\n lda joblen,x\n sta len\n lda jobtolo,x\n sta cd\n lda jobtohi,x\n clc\n adc value\n sta cd+1\n lda jobtable,x\n beq @zero\n sta mirrortable+2\n lda jobfromlo,x\n sta cs\n lda jobfromhi,x\n clc\n adc value\n sta cs+1\n jsr mirror\n jmp @next\n@zero:\n ldy len\n dey\n@clear:\n sta (cd),y\n dey\n bpl @clear\n@next:\n inc rows\n jmp @job\n@done:\n rts")
 	emit("mirror:\n lda cs\n sta mirrorfrom+1\n lda cs+1\n sta mirrorfrom+2\n lda cd\n sta mirrorto+1\n lda cd+1\n sta mirrorto+2\n ldy len\n dey\n ldx #0\nmirrorbyte:\nmirrorfrom:\n lda $FFFF,x\n sta mirrortable+1\nmirrortable:\n lda $0700\nmirrorto:\n sta $FFFF,y\n dey\n inx\n cpx len\n bne mirrorbyte\n rts")
 	emit("clearlower:")
 	for _, base := range []int{bandBankA, bandBankB} {
@@ -79,22 +85,72 @@ func demoUnfoldSource() string {
 		emit(" sta $%04X,x\n inx\n bne @page%d", base+bandBitmapOffset+8000-256, base>>8)
 	}
 	emit(" rts")
-	var fromLow, fromHigh, tailLow, tailHigh, toLow, toHigh []int
-	block := func(column, stripe int) int { return bandBankA + 64*bandSpriteBlock(column, stripe) }
-	for column := 0; column < 4; column++ {
+	var jobs []unfoldJob
+	var first, last []int
+	for _, segment := range segments {
+		first = append(first, len(jobs))
+		if segment.study.folded() {
+			jobs = append(jobs, segment.underlay.unfoldJobs()...)
+		}
+		last = append(last, len(jobs))
+	}
+	if len(jobs) > 255 {
+		panic(fmt.Sprintf("%d unfold jobs", len(jobs)))
+	}
+	emit("jobfirst: .byte %s\njobend: .byte %s", joinNumbers(first), joinNumbers(last))
+	for _, column := range []struct {
+		name  string
+		value func(job unfoldJob) int
+	}{
+		{"jobfromhi", func(job unfoldJob) int { return job.from >> 8 }},
+		{"jobfromlo", func(job unfoldJob) int { return job.from & 255 }},
+		{"joblen", func(job unfoldJob) int { return job.length }},
+		{"jobtable", func(job unfoldJob) int { return job.table }},
+		{"jobtohi", func(job unfoldJob) int { return job.to >> 8 }},
+		{"jobtolo", func(job unfoldJob) int { return job.to & 255 }},
+	} {
+		values := make([]int, len(jobs))
+		for index, job := range jobs {
+			values[index] = column.value(job)
+		}
+		emit("%s: .byte %s", column.name, joinNumbers(values))
+	}
+	return source.String()
+}
+
+func (underlay *spriteUnderlay) unfoldJobs() []unfoldJob {
+	const rows = 21
+	var jobs []unfoldJob
+	block := func(sprite, stripe int) int { return bandBankA + 64*bandSpriteBlock(sprite, stripe) }
+	for sprite := 0; sprite < spriteSources; sprite++ {
+		partner := underlay.mirrorPartner(sprite)
+		table := reversePairsPage
+		if multi, _ := underlay.spriteModes(); multi>>sprite&1 == 0 {
+			table = reverseBitsPage
+		}
+		mirrorRow := imageSize/2 - 1 + sprite + partner
 		for stripe := 0; stripe < bandStripes; stripe++ {
-			from, to := block(column, bandStripes-1-stripe), block(7-column, stripe)
-			fromLow, fromHigh = append(fromLow, from&255), append(fromHigh, from>>8)
-			toLow, toHigh = append(toLow, to&255), append(toHigh, to>>8)
-			tail := 0
-			if stripe < bandStripes-1 {
-				tail = block(column, bandStripes-2-stripe) + foldSpriteRows
+			sourceStripe := func(row int) int {
+				source := mirrorRow - rows*stripe - row
+				if source < 0 || source >= rows*bandStripes {
+					return -1
+				}
+				return source / rows
 			}
-			tailLow, tailHigh = append(tailLow, tail&255), append(tailHigh, tail>>8)
+			for row := 0; row < rows; {
+				from, end := sourceStripe(row), row+1
+				for end < rows && sourceStripe(end) == from {
+					end++
+				}
+				job := unfoldJob{length: 3 * (end - row), to: block(partner, stripe) + 3*row}
+				if from >= 0 {
+					job.from = block(sprite, from) + 3*(mirrorRow-rows*stripe-(end-1)-rows*from)
+					job.table = table
+				}
+				jobs = append(jobs, job)
+				row = end
+			}
 		}
 	}
-	emit("blockfromlo: .byte %s\nblockfromhi: .byte %s", joinNumbers(fromLow), joinNumbers(fromHigh))
-	emit("blocktaillo: .byte %s\nblocktailhi: .byte %s", joinNumbers(tailLow), joinNumbers(tailHigh))
-	emit("blocktolo: .byte %s\nblocktohi: .byte %s", joinNumbers(toLow), joinNumbers(toHigh))
-	return source.String()
+	return jobs
 }

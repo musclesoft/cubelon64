@@ -11,6 +11,7 @@ type spriteUnderlay struct {
 	layer  [2][]int8
 	own    [2][8]int
 	shared [2][2]int
+	layout *underlayLayout
 }
 
 const (
