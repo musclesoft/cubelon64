@@ -80,10 +80,10 @@ func (m *Memory) Read(addr uint16) byte {
 
 	// I/O area ($D000-$DFFF)
 	if addr >= 0xD000 && addr < 0xE000 {
-		if charen {
+		if charen && (loram || hiram) {
 			// I/O visible
 			return m.readIO(addr)
-		} else if hiram {
+		} else if !charen && (loram || hiram) {
 			// Character ROM visible
 			return m.CHARSET[addr-0xD000]
 		}
@@ -123,14 +123,14 @@ func (m *Memory) Write(addr uint16, val byte) {
 		return
 	}
 
-	charen := (m.ProcessorPort & 0x04) != 0
+	ioVisible := m.ProcessorPort&0x04 != 0 && m.ProcessorPort&0x03 != 0
 
-	// I/O area - writes always go to I/O regardless of banking
+	// I/O area
 	if addr >= 0xD000 && addr < 0xE000 {
-		if charen {
+		if ioVisible {
 			m.writeIO(addr, val)
 		} else {
-			// If Character ROM visible, writes go to underlying RAM
+			// With character ROM or RAM visible, writes go to RAM
 			m.RAM[addr] = val
 		}
 		return
