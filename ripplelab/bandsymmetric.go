@@ -13,6 +13,7 @@ var (
 
 func (study *bandStudy) buildChosenUnderlay() (*spriteUnderlay, [2][]int) {
 	underlay, levels := study.buildSegmentUnderlay()
+	study.orderBanks(underlay, levels)
 	if study.leftRightFolded() {
 		study.mirrorLeftRight(underlay, levels)
 	}
