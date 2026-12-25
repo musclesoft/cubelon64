@@ -51,16 +51,16 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 
 - Each segment is 320 calls (frames): 288 visible, the fade-out from call 262, black from call 289 for 32 frames. The next
   segment starts on a frame boundary.
-- All four segments are stored as LZ4 packs (6-14 streams each: the cell index tables and the bitmaps, split so they fit the free
-  regions), 23.1 KB in total, code 5.0 KB. Free regions: `$1xxx-$3FFF`, `$4400-$5FFF`, `$8000-$BFFF`, `$C400-$DFFF`
-  (including the I/O hole). Streams are placed by a randomised best-fit.
+- All four segments are stored as LZ4 packs (3-5 streams each: the cell index tables and the bitmaps, split so they fit the free
+  regions), 23.1 KB in total, code 5.0 KB. Free regions: `$1xxx-$3FFF`, `$4C00-$5FFF`, `$8000-$BFFF`. Streams are placed by a
+  randomised best-fit, and the PRG ends below `$C000`.
 - Runtime buffers live in `$0200-$07FF` (cell index tables `$0200` and `$0440`, remap tables `$0680`, constants `$06D0`) and are not part
   of the PRG; the two index tables are packed as one stream.
-- Segment 1 is decoded at start-up, with its packs hosted in the bitmap areas that later streams overwrite and in the two screens;
-  both screens are zeroed after the decode.
+- The demo loops: segment 1 follows segment 4 through the same black gap. No pack is ever overwritten. At start-up segment 1
+  is decoded the same way, without the gap limit.
 - Black period: raster IRQ, sprites and display off; CIA1 timers A and B count frames (timer B counts timer A underflows); the
   decode runs with `$01=$30` (all RAM, the packs may sit under I/O); at the end the code waits for the frame count and a raster
-  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 27.4-29.4 of
+  position, then re-enables the IRQ so the next segment starts on a frame boundary. Decode and screen setup finish after 27.3-29.4 of
   the 32 frames.
 - LZ4 was chosen over deflate: deflate decoding costs 100-225 cycles per byte, too slow for the gap.
 - One extension to LZ4: a match with offset 0 only advances the destination. It covers the bytes `unfold` rebuilds (runs of 16
@@ -97,8 +97,7 @@ Every segment starts with three frames on bank A at 25%, 50% and 75% of the luma
 steps), then bank B at full strength: the ZX ramps up over four frames (docs: bright pixel share 3%, 17%, 29%, 32% in frames
 4002-4005). The three screens are prebuilt in the black period: `$4400` (25%), `$4800` (50%) and the normal bank A screen `$4000`
 (75%, rebuilt for step 2 later), selected per frame with `$D018` (`$18`, `$28`, `$08`). Each of them has its own sprite pointers
-(`PTRC`, `PTRD`), so the raster events of frames 1 and 2 use `eventsfade`. The two extra screens cost 2 KB of pack space; the
-segment 1 packs are hosted in them until the start-up decode is done.
+(`PTRC`, `PTRD`), so the raster events of frames 1 and 2 use `eventsfade`. The two extra screens cost 2 KB of pack space.
 
 ## Fades
 
@@ -124,7 +123,7 @@ segment 1 packs are hosted in them until the start-up decode is done.
 ## Verification
 
 The harness in `banddemo.go` runs the PRG on the C64 model: every frame of the fades (and every third frame otherwise) is compared
-with the study for the displayed bank and level (0 differing pixels in all four segments), the decoded memory of every segment is
+with the study for the displayed bank and level (0 differing pixels in all four segments), through one loop into segment 2 of the second pass, the decoded memory of every segment is
 compared with the originals, the black gaps are measured (32.00 frames each), and the margin screen bytes are checked to be zero.
 
 ## Decoder model (banddecoder.go)

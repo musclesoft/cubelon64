@@ -15,8 +15,8 @@ const (
 	demoFadeStart    = 262
 	demoBlackCall    = 289
 	demoSegmentCalls = 320
-	demoFirstPieces  = 6
-	demoLaterPieces  = 2
+	demoGaps         = 5
+	demoPieces       = 2
 )
 
 type demoSegment struct {
@@ -61,14 +61,7 @@ func runBandDemo() {
 				panic(fmt.Sprintf("code ends at $%04X", codeEnd))
 			}
 		}
-		regions := [][2]int{{codeEnd, 0x4000}, {0x4C00, 0x6000}, {0x8000, 0xC000}, {0xC400, 0xE000}}
-		for _, list := range streams {
-			for index := range list {
-				list[index].source = 0
-			}
-		}
-		demoPlaceResident(streams[0])
-		demoPlace(streams, regions)
+		demoPlace(streams, [][2]int{{codeEnd, 0x4000}, {0x4C00, 0x6000}, {0x8000, 0xC000}})
 		source := demoSource(segments, streams)
 		if err := os.WriteFile("build/band_demo.s", []byte(source), 0o644); err != nil {
 			panic(err)
@@ -81,19 +74,20 @@ func runBandDemo() {
 	}
 	memory := make([]byte, 0x10000)
 	copy(memory[codeOrigin:], built.code)
-	total := 0
+	total, end := 0, 0
 	for _, list := range streams {
 		for _, stream := range list {
 			copy(memory[stream.source:], stream.packed)
 			total += len(stream.packed)
+			end = max(end, stream.source+len(stream.packed))
 		}
 	}
 	fmt.Printf("code %d bytes ($0800-$%04X), packs of all segments %d bytes\n", len(built.code), codeOrigin+len(built.code)-1, total)
 	path := "build/ripple_bands.prg"
-	if err := os.WriteFile(path, append([]byte{0x01, 0x08}, memory[0x0801:0xFF40]...), 0o644); err != nil {
+	if err := os.WriteFile(path, append([]byte{0x01, 0x08}, memory[0x0801:end]...), 0o644); err != nil {
 		panic(err)
 	}
-	fmt.Printf("wrote %s (%d bytes)\n", path, 0xFF40-0x0801+2)
+	fmt.Printf("wrote %s (%d bytes)\n", path, end-0x0801+2)
 	verifyBandDemo(memory, built.symbols, segments, streams)
 }
 
@@ -114,10 +108,7 @@ func (segment *demoSegment) streams() []demoStream {
 	add(-1, append(indicesA[:cells:cells], indicesB[:cells]...), append(skipA[:cells:cells], skipB[:cells]...))
 	for _, base := range []int{bandBankA, bandBankB} {
 		bitmap := segment.memory[base+bandBitmapOffset : base+bandBitmapOffset+8000]
-		pieces := demoLaterPieces
-		if segment.index == 0 {
-			pieces = demoFirstPieces
-		}
+		pieces := demoPieces
 		bitmap, skip := segment.storedBitmap(bitmap)
 		if folded {
 			pieces = max(1, pieces/2)
@@ -149,34 +140,12 @@ func (segment *demoSegment) constants() []int {
 	return append(values, positions[:]...)
 }
 
-func demoPlaceResident(streams []demoStream) {
-	type host struct{ start, size, used, firstReader int }
-	var hosts []*host
-	for number, stream := range streams {
-		if stream.destination > 0 {
-			hosts = append(hosts, &host{stream.destination, stream.size, 0, number})
-		}
-	}
-	hosts = append(hosts, &host{bandBankA, 1024, 0, len(streams)}, &host{bandBankB, 1024, 0, len(streams)}, &host{bandBankA + 0x400, 1024, 0, len(streams)}, &host{bandBankA + 0x800, 1024, 0, len(streams)})
-	for number := len(streams) - 1; number >= 0; number-- {
-		for _, candidate := range hosts {
-			if candidate.firstReader > number && candidate.used+len(streams[number].packed) <= candidate.size {
-				streams[number].source = candidate.start + candidate.used
-				candidate.used += len(streams[number].packed)
-				break
-			}
-		}
-	}
-}
-
 func demoPlace(streams [][]demoStream, bounds [][2]int) {
 	type reference struct{ segment, stream int }
 	var order []reference
 	for segment := range streams {
 		for stream := range streams[segment] {
-			if streams[segment][stream].source == 0 {
-				order = append(order, reference{segment, stream})
-			}
+			order = append(order, reference{segment, stream})
 		}
 	}
 	packedSize := func(item reference) int { return len(streams[item.segment][item.stream].packed) }
@@ -332,7 +301,7 @@ func demoSource(segments []*demoSegment, streams [][]demoStream) string {
 	emit("@playing:\n lda callh\n cmp #1\n bne @notblack\n lda calll\n cmp #%d\n bne @notblack\n jmp @black\n@notblack:\n dec phase\n bne @inslot\n jmp @boundary\n@inslot:\n lda fadein\n beq @steady\n cmp #2\n bne @third\n lda #$28\n sta $D018\n lda #96\n jmp @fadeset\n@third:\n lda #$08\n sta $D018\n lda #104\n@fadeset:\n sta vshown\n dec fadein\n jsr spritecolours\n jmp @sprites\n@steady:\n lda phase\n cmp #1\n bne @sprites\n lda trans\n beq @sprites\n lda #0\n sta trans\n lda trstep\n sta vstep\n and #1\n tax\n lda ddvalue,x\n sta $DD00\n lda lnext\n sta vshown\n jsr spritecolours\n lda tstep\n sta target\n lda lnext\n sta tlevel\n lda #1\n sta remapflag\n@sprites:\n jsr framesprites\n jmp @chain", demoBlackCall-256)
 	emit("@boundary:\n lda #3\n sta phase\n lda #0\n sta trans\n lda step\n clc\n adc #1\n and #15\n sta step\n lda lnext\n sta shown\n sta vshown\n lsr\n lsr\n lsr\n tax\n lda evenlit,x\n clc\n adc step\n and #15\n sta vstep\n and #1\n tax\n lda ddvalue,x\n sta $DD00\n jsr spritecolours\n jsr nextbuild\n lda lnext\n lsr\n lsr\n lsr\n tax\n lda evenlit,x\n clc\n adc step\n and #15\n sta trstep\n clc\n adc #1\n and #15\n sta tstep\n eor vstep\n and #1\n bne @plain\n lda #1\n sta trans\n lda trstep\n sta target\n jmp @request\n@plain:\n lda tstep\n sta target\n@request:\n lda lnext\n sta tlevel\n lda #1\n sta remapflag\n jmp @sprites")
 	emit("@start:\n inc seg\n lda #0\n sta mode\n sta callh\n sta step\n sta shown\n sta build\n sta vstep\n sta lnext\n sta trans\n lda #88\n sta vshown\n lda #$18\n sta $D018\n lda #2\n sta fadein\n lda #1\n sta calll\n lda #3\n sta phase\n lda #$FF\n sta $D015\n lda #$96\n sta $DD00\n jsr spritecolours\n jsr framesprites\n jmp @chain")
-	emit("@black:\n lda #1\n sta mode\n lda #0\n sta $D015\n sta $D01A\n lda #$2B\n sta $D011\n lda #1\n sta $D019\n lda #0\n sta $DC0E\n sta $DC0F\n lda #<19655\n sta $DC04\n lda #>19655\n sta $DC05\n lda #$FF\n sta $DC06\n sta $DC07\n lda #$50\n sta $DC0F\n lda #$10\n sta $DC0E\n lda #$51\n sta $DC0F\n lda #$11\n sta $DC0E\n lda seg\n cmp #3\n beq @end\n lda #1\n sta decodeflag\n jmp @leave\n@end:\n lda #3\n sta mode\n@leave:\n pla\n tay\n pla\n tax\n pla\n rti")
+	emit("@black:\n lda #1\n sta mode\n lda #0\n sta $D015\n sta $D01A\n lda #$2B\n sta $D011\n lda #1\n sta $D019\n lda #0\n sta $DC0E\n sta $DC0F\n lda #<19655\n sta $DC04\n lda #>19655\n sta $DC05\n lda #$FF\n sta $DC06\n sta $DC07\n lda #$50\n sta $DC0F\n lda #$10\n sta $DC0E\n lda #$51\n sta $DC0F\n lda #$11\n sta $DC0E\n lda seg\n cmp #3\n bne @next\n lda #$FF\n sta seg\n@next:\n lda #1\n sta decodeflag\n@leave:\n pla\n tay\n pla\n tax\n pla\n rti")
 	emit("@chain:")
 	exit("irqc0", clusters[0][0].line-3, 0x3B)
 	first := 0
@@ -434,7 +403,7 @@ func verifyBandDemo(memory []byte, symbols map[string]uint16, segments []*demoSe
 			wanted[[2]int{segment, call}] = true
 		}
 	}
-	for machine.cpu.Cycles < 120_000_000 && ram[address("mode")] != 3 {
+	for machine.cpu.Cycles < 160_000_000 && len(gapFrames) < demoGaps {
 		machine.step()
 		if machine.cpu.PC == address("remapstep") && ram[address("mode")] == 0 {
 			remapStart = machine.cpu.Cycles
@@ -485,7 +454,7 @@ func verifyBandDemo(memory []byte, symbols map[string]uint16, segments []*demoSe
 						wrongB++
 					}
 				}
-				for number := next + 1; number <= 3; number++ {
+				for number := 0; number <= 3; number++ {
 					for index, stream := range streams[number] {
 						damaged := 0
 						for offset, value := range stream.packed {
@@ -555,7 +524,7 @@ func verifyBandDemo(memory []byte, symbols map[string]uint16, segments []*demoSe
 		}
 		compared[segment]++
 		levels[call] = level
-		if wanted[[2]int{segment, call}] {
+		if wanted[[2]int{segment, call}] && len(gapFrames) < 4 {
 			pictures = append(pictures, picture)
 		}
 	}
