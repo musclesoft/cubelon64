@@ -26,38 +26,66 @@ func (study *bandStudy) keptColumns(row int) int {
 }
 
 func (study *bandStudy) mirrorLeftRight(underlay *spriteUnderlay, levels [2][]int) {
-	rows := bandCells
-	if study.folded() {
-		rows = bandCells / 2
-	}
 	for bank := 0; bank < 2; bank++ {
 		today := append([]int(nil), levels[bank]...)
-		for row := 0; row < rows; row++ {
-			for column := stripColumn; column < bandCells; column++ {
-				cell, twin := row*bandCells+column, row*bandCells+bandCells-1-column
-				study.fore[bank][cell], study.back[bank][cell] = study.fore[bank][twin], study.back[bank][twin]
-			}
-		}
-		for sprite := 0; sprite < 8; sprite++ {
-			shape := underlay.spriteShape(sprite)
-			codes, twins := underlay.spriteCodes(bank, sprite), underlay.spriteCodes(bank, underlay.mirrorPartner(sprite))
-			for y := 0; y < rows*8; y++ {
-				for x := max(shape.x, imageSize/2); x < shape.x+shape.width(); x++ {
-					codes[y*imageSize+x] = twins[y*imageSize+imageSize-1-x]
-				}
-			}
-		}
-		for y := 0; y < rows*8; y++ {
-			for x := study.keptColumns(y/8) * 8; x < imageSize; x++ {
-				study.bits[bank][y*imageSize+x] = study.bits[bank][y*imageSize+imageSize-1-x]
-			}
-		}
+		study.reflect(underlay, bank)
 		if study.folded() {
 			study.turnTopHalf(underlay, bank)
 		}
 		study.compose(underlay, bank, levels[bank])
 		study.blendStrip(underlay, bank, levels[bank], today)
 	}
+}
+
+func (study *bandStudy) solvedRows() int {
+	if study.folded() {
+		return bandCells / 2
+	}
+	return bandCells
+}
+
+func (study *bandStudy) copiedCell(cell int) bool {
+	return study.leftRightFolded() && cell%bandCells >= stripColumn
+}
+
+func (study *bandStudy) mirrored(cell int) int {
+	return cell/bandCells*bandCells + bandCells - 1 - cell%bandCells
+}
+
+func (study *bandStudy) ownsBits(cell int) bool {
+	return cell%bandCells < study.keptColumns(cell/bandCells)
+}
+
+func (study *bandStudy) reflect(underlay *spriteUnderlay, bank int) {
+	rows := study.solvedRows()
+	for row := 0; row < rows; row++ {
+		for column := stripColumn; column < bandCells; column++ {
+			cell := row*bandCells + column
+			twin := study.mirrored(cell)
+			study.fore[bank][cell], study.back[bank][cell] = study.fore[bank][twin], study.back[bank][twin]
+		}
+	}
+	for sprite := 0; sprite < 8; sprite++ {
+		shape := underlay.spriteShape(sprite)
+		codes, twins := underlay.spriteCodes(bank, sprite), underlay.spriteCodes(bank, underlay.mirrorPartner(sprite))
+		for y := 0; y < rows*8; y++ {
+			for x := max(shape.x, imageSize/2); x < shape.x+shape.width(); x++ {
+				codes[y*imageSize+x] = twins[y*imageSize+imageSize-1-x]
+			}
+		}
+	}
+	for y := 0; y < rows*8; y++ {
+		for x := study.keptColumns(y/8) * 8; x < imageSize; x++ {
+			study.bits[bank][y*imageSize+x] = study.bits[bank][y*imageSize+imageSize-1-x]
+		}
+	}
+}
+
+func (study *bandStudy) chooseBit(underlay *spriteUnderlay, bank, index int) {
+	cell := cellOf(index)
+	fore := study.fore[bank][cell]
+	set := []int{fore, underlay.levelAt(bank, index, study.back[bank][cell])}
+	study.bits[bank][index] = study.nearest(index, bank, set) == fore
 }
 
 func (study *bandStudy) turnTopHalf(underlay *spriteUnderlay, bank int) {

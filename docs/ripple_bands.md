@@ -16,7 +16,16 @@ shift of the class index. The C64 version keeps that structure: the picture is d
 - The ring entry i has tone `tri(i / 8)`. Ring colours `{0,2,12,15,1,3,14,11}`: the red/warm ladder on the way up, its luma twins from the
   blue/cool ladder on the way down (`lumaLadder` in `bandstudy.go`, 9 luma steps, each a pair of colours with the same luma).
 
-## Study (bandstudy.go, bandsprites.go)
+## Study (bandstudy.go, ysplittall.go, bandorder.go)
+
+One fitter serves the PRG and the split studies; a picture without splits is the case with no seams. The quality figures in this
+section were measured with the earlier per-segment fitters.
+
+- Mirrored cells share one colour pair, chosen against both halves. In segment 4's paired layout the two sprite pairs that mirror
+  each other share their colours.
+- Choosing cell colours, the fitter and the bank-order pass add a cost for every 4x4 area that comes out in one colour although its
+  target is mixed.
+- In seam lines the bank-order pass also changes sprite pixels, so that both banks stay in rotation order.
 
 - Quality is measured against the idealised continuous grey 0-1-0 (blurred 3x3 tone error, 0-100). With the sprite underlay at
   2x2 sprite pixels: segment 1 2.24, segment 2 2.95, segment 3 2.32, segment 4 2.87.
@@ -125,13 +134,6 @@ steps), then bank B at full strength: the ZX ramps up over four frames (docs: br
 The harness in `banddemo.go` runs the PRG on the C64 model: every frame of the fades (and every third frame otherwise) is compared
 with the study for the displayed bank and level (0 differing pixels in all four segments), through one loop into segment 2 of the second pass, the decoded memory of every segment is
 compared with the originals, the black gaps are measured (32.00 frames each), and the margin screen bytes are checked to be zero.
-
-## Decoder model (banddecoder.go)
-
-Storing folded smooth data (class map deltas, cell colours, quad codes, sprite colours) and regenerating the dither on load with
-an absolute-position Bayer matrix and a 128x8 table gives quality 2.33 / 2.96 / 2.52 / 2.92 and 2.3 / 8.7 / 4.3 / 2.4 KB (17.7 KB
-instead of 37.5 KB deflated), but about 4.5 M cycles per segment, too slow for the gaps. It is the way to free memory if the packs
-need to shrink.
 
 ## Open items
 

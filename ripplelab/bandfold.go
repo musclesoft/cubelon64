@@ -20,7 +20,7 @@ type unfoldJob struct {
 }
 
 func (study *bandStudy) folded() bool {
-	return study.segment != 2
+	return study.segment == 1 || study.segment == 3 || study.segment == 4
 }
 
 func (segment *demoSegment) storedIndices(bank int) ([]byte, []bool) {

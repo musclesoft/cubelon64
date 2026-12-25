@@ -14,7 +14,6 @@ type bandStudy struct {
 	ownGroups  [][]int
 	back       [2][]int
 	fore       [2][]int
-	sprites    [2][]int8
 	bits       [2][]bool
 	bands      int
 	cellColors int
@@ -41,7 +40,6 @@ func runBandStudy() {
 	levels := [2][]int{study.levels(0), study.levels(1)}
 	study.flatReport(levels)
 	study.speckleReport(levels)
-	study.sprites = [2][]int8{}
 	study.spriteStudy()
 }
 
@@ -60,44 +58,6 @@ func (study *bandStudy) load() {
 	}
 	study.threshold = ditherThresholds(ditherRanks[study.segment])
 	study.ownGroups = [][]int{{0, 7}, {1, 6}, {2, 5}, {3, 4}}
-}
-
-func bayer(size int) []float64 {
-	if size == 1 {
-		return []float64{0}
-	}
-	half := bayer(size / 2)
-	matrix := make([]float64, size*size)
-	for y := 0; y < size; y++ {
-		for x := 0; x < size; x++ {
-			base := half[(y%(size/2))*(size/2)+x%(size/2)]
-			quadrant := [4]float64{0, 2, 3, 1}[(y/(size/2))*2+x/(size/2)]
-			matrix[y*size+x] = base + quadrant/float64(size*size)*float64(1)
-		}
-	}
-	if size == 8 {
-		for index := range matrix {
-			matrix[index] = (matrix[index]*float64(size*size) + 0.5) / float64(size*size)
-		}
-	}
-	return normalised(matrix)
-}
-
-func normalised(matrix []float64) []float64 {
-	order := make([]int, len(matrix))
-	for index := range order {
-		order[index] = index
-	}
-	for first := 1; first < len(order); first++ {
-		for second := first; second > 0 && matrix[order[second]] < matrix[order[second-1]]; second-- {
-			order[second], order[second-1] = order[second-1], order[second]
-		}
-	}
-	result := make([]float64, len(matrix))
-	for rank, index := range order {
-		result[index] = (float64(rank) + 0.5) / float64(len(matrix))
-	}
-	return result
 }
 
 func (study *bandStudy) crowding() {
@@ -208,8 +168,10 @@ func (study *bandStudy) sets() [][]int {
 	return sets
 }
 
+var parityRule = studySetting("RIPPLE_RS_PARITY", 1) == 1
+
 func (study *bandStudy) partners(first, second int) bool {
-	return studySetting("RIPPLE_RS_PARITY", 1) == 1 && study.bands%2 == 0 && (first-second)%2 == 0
+	return parityRule && study.bands%2 == 0 && (first-second)%2 == 0
 }
 
 func (study *bandStudy) circle(distance float64) float64 {
@@ -326,7 +288,7 @@ var (
 func (study *bandStudy) writeSheet(path string, levels [2][]int, steps []int) error {
 	const scale = 2
 	tile := imageSize * scale
-	sheet := image.NewRGBA(image.Rect(0, 0, 4*tile, len(steps)*tile))
+	sheet := image.NewRGBA(image.Rect(0, 0, 3*tile, len(steps)*tile))
 	total := 2 * study.bands
 	for row, step := range steps {
 		bank, rotation := step%2, step/2
@@ -339,11 +301,7 @@ func (study *bandStudy) writeSheet(path string, levels [2][]int, steps []int) er
 				bitmapLevel = study.fore[bank][cell]
 			}
 			bitmap := study.paletteColour(mod(bitmapLevel+rotation, study.bands))
-			layer := color.RGBA{A: 255}
-			if study.sprites[bank] != nil && study.sprites[bank][index] >= 0 {
-				layer = study.paletteColour(mod(int(study.sprites[bank][index])+rotation, study.bands))
-			}
-			values := [4]color.RGBA{idealColour(phase), study.paletteColour(palette), layer, bitmap}
+			values := [3]color.RGBA{idealColour(phase), study.paletteColour(palette), bitmap}
 			for column, value := range values {
 				for dy := 0; dy < scale; dy++ {
 					for dx := 0; dx < scale; dx++ {
@@ -390,7 +348,7 @@ func (study *bandStudy) flatReport(levels [2][]int) {
 	total := 2 * study.bands
 	for _, step := range []int{0, 5, 8, 13} {
 		bank, rotation := step%2, step/2
-		flat, flatWide, oneLevel, partners, exposed := 0, 0, 0, 0, 0
+		flat, flatWide, oneLevel, partners := 0, 0, 0, 0
 		for cell := 0; cell < 24*24; cell++ {
 			shown, levelsUsed := map[float64]bool{}, map[int]bool{}
 			low, high := 1.0, 0.0
@@ -404,15 +362,6 @@ func (study *bandStudy) flatReport(levels [2][]int) {
 			if len(levelsUsed) == 1 {
 				oneLevel++
 			}
-			if study.sprites[bank] != nil {
-				for _, index := range studyCellPixels(cell) {
-					layer := int(study.sprites[bank][index])
-					if !study.bits[bank][index] && layer >= 0 && tonesEqual(study, study.fore[bank][cell]+rotation, layer+rotation) {
-						exposed++
-						break
-					}
-				}
-			}
 			foreground, background := study.fore[bank][cell], study.back[bank][cell]
 			if foreground != background && math.Abs(tone(float64(mod(foreground+rotation, study.bands))/float64(study.bands))-tone(float64(mod(background+rotation, study.bands))/float64(study.bands))) < 1e-9 {
 				partners++
@@ -424,12 +373,8 @@ func (study *bandStudy) flatReport(levels [2][]int) {
 				}
 			}
 		}
-		fmt.Printf("step %2d: %d of 576 cells use one palette entry, %d show one tone, %d of those have an ideal tone range of 0.5 or more, %d have foreground and background of equal tone, %d show a sprite colour of the foreground\x27s tone\n", step, oneLevel, flat, flatWide, partners, exposed)
+		fmt.Printf("step %2d: %d of 576 cells use one palette entry, %d show one tone, %d of those have an ideal tone range of 0.5 or more, %d have foreground and background of equal tone\n", step, oneLevel, flat, flatWide, partners)
 	}
-}
-
-func tonesEqual(study *bandStudy, first, second int) bool {
-	return math.Abs(tone(float64(mod(first, study.bands))/float64(study.bands))-tone(float64(mod(second, study.bands))/float64(study.bands))) < 1e-9
 }
 
 func (study *bandStudy) speckleReport(levels [2][]int) {
@@ -481,19 +426,6 @@ func (study *bandStudy) nearest(index, bank int, set []int) int {
 		}
 	}
 	return best
-}
-
-func (study *bandStudy) snapCost(v float64, set []int) float64 {
-	base := math.Floor(v)
-	fraction := v - base
-	nearestGap := func(target int) float64 {
-		best := math.Inf(1)
-		for _, level := range set {
-			best = math.Min(best, study.ringGap(target, level))
-		}
-		return best
-	}
-	return (1-fraction)*nearestGap(mod(int(base), study.bands)) + fraction*nearestGap(mod(int(base)+1, study.bands))
 }
 
 func (study *bandStudy) ringGap(first, second int) float64 {

@@ -10,22 +10,22 @@ func main() {
 		usage()
 	}
 	switch os.Args[1] {
-	case "banddecoder":
-		runBandDecoder()
 	case "banddemo":
 		runBandDemo()
-	case "bandlayout":
-		runBandLayout()
 	case "bandprg":
 		runBandPRG()
 	case "ripplebands":
 		runBandStudy()
+	case "ysplitstudy":
+		runYSplitStudy()
+	case "ysplittest":
+		runYSplitTest()
 	default:
 		usage()
 	}
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run -C ripplelab . banddemo|bandlayout|bandprg|banddecoder|ripplebands")
+	fmt.Fprintln(os.Stderr, "usage: go run -C ripplelab . banddemo|bandprg|ripplebands|ysplitstudy|ysplittest")
 	os.Exit(1)
 }
