@@ -2,7 +2,7 @@ package main
 
 const seamSpriteWeight = 6.0
 
-func orderColours(fitters [2]*tallFitter, study *bandStudy, underlay *spriteUnderlay, colours *[2]tallColours, levels [2][]int) {
+func orderColours(fitters [2]*tallFitter, study *bandStudy, underlay *spriteUnderlay, colours *[2]tallColours, levels [2][]int, maps [][]int) {
 	const area = imageSize * imageSize
 	cells := fitters[0].solvedCells()
 	parallel(cells, func(cell int) {
@@ -19,6 +19,7 @@ func orderColours(fitters [2]*tallFitter, study *bandStudy, underlay *spriteUnde
 			}
 		}
 	})
+	study.shares = study.screenShares(maps)
 	study.orderBanks(underlay, levels, cells, func(cell int) []int {
 		if study.copiedCell(cell) {
 			return nil
@@ -39,6 +40,50 @@ func orderColours(fitters [2]*tallFitter, study *bandStudy, underlay *spriteUnde
 		}
 		return pixels
 	})
+}
+
+func (study *bandStudy) screenShares(maps [][]int) []float64 {
+	const area, last = imageSize * imageSize, imageSize*imageSize - 1
+	times := make([]float64, 2*area)
+	for _, rows := range maps {
+		for _, row := range rows {
+			for x := 0; x < imageSize; x++ {
+				times[row*imageSize+x]++
+			}
+		}
+	}
+	result := make([]float64, 2*area)
+	for pixel := range result {
+		shown := times[pixel]
+		if pixel < area {
+			places := []int{pixel}
+			x := pixel % imageSize
+			if study.leftRightFolded() && imageSize-1-x >= study.keptColumns(pixel/imageSize/8)*8 {
+				places = append(places, pixel-x+imageSize-1-x)
+				shown += times[places[1]]
+			}
+			if study.folded() {
+				for _, place := range places {
+					shown += times[last-place]
+				}
+			}
+		}
+		result[pixel] = shown / float64(len(maps)*study.screenPlaces(cellOf(pixel)))
+	}
+	return result
+}
+
+func (study *bandStudy) screenPlaces(cell int) int {
+	row, column := cell/bandCells, cell%bandCells
+	places := 1
+	if study.folded() {
+		row = min(row, bandCells-1-row)
+		places = 2
+	}
+	if study.leftRightFolded() && !study.ownsBits(study.mirrored(row*bandCells+min(column, bandCells-1-column))) {
+		places *= 2
+	}
+	return places
 }
 
 func (study *bandStudy) orderPixel(underlay *spriteUnderlay, cell, pixel int, weight float64) [2]int {
@@ -79,7 +124,10 @@ func orderSeamSprites(study *bandStudy, underlay *spriteUnderlay, maps [][]int) 
 	const area = imageSize * imageSize
 	shown := shownPixels(maps)
 	for sprite := 0; sprite < 8; sprite++ {
-		shape := underlay.spriteShape(sprite)
+		shape := underlay.spriteShape(0, sprite)
+		if shape.unused || shape != underlay.spriteShape(1, sprite) {
+			continue
+		}
 		step := shape.width() / 24
 		if shape.multi {
 			step *= 2
@@ -110,7 +158,7 @@ func (study *bandStudy) orderSpritePixel(underlay *spriteUnderlay, sprite int, p
 		return
 	}
 	codeCount := 2
-	if underlay.spriteShape(sprite).multi {
+	if underlay.spriteShape(0, sprite).multi {
 		codeCount = 4
 	}
 	var best [2]uint8

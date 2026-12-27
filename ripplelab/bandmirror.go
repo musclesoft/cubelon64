@@ -66,7 +66,7 @@ func (study *bandStudy) reflect(underlay *spriteUnderlay, bank int) {
 		}
 	}
 	for sprite := 0; sprite < 8; sprite++ {
-		shape := underlay.spriteShape(sprite)
+		shape := underlay.spriteShape(bank, sprite)
 		codes, twins := underlay.spriteCodes(bank, sprite), underlay.spriteCodes(bank, underlay.mirrorPartner(sprite))
 		for y := 0; y < rows*8; y++ {
 			for x := max(shape.x, imageSize/2); x < shape.x+shape.width(); x++ {
@@ -94,11 +94,11 @@ func (study *bandStudy) turnTopHalf(underlay *spriteUnderlay, bank int) {
 		study.bits[bank][last-index] = study.bits[bank][index]
 	}
 	for sprite := 0; sprite < 8; sprite++ {
-		shape := underlay.spriteShape(sprite)
+		shape := underlay.spriteShape(bank, sprite)
 		codes, partners := underlay.spriteCodes(bank, sprite), underlay.spriteCodes(bank, underlay.mirrorPartner(sprite))
 		for index := 0; index <= last/2; index++ {
 			if x := index % imageSize; x >= shape.x && x < shape.x+shape.width() {
-				twin := underlay.spriteShape(underlay.mirrorPartner(sprite))
+				twin := underlay.spriteShape(bank, underlay.mirrorPartner(sprite))
 				if mirrored := imageSize - 1 - x; mirrored >= twin.x && mirrored < twin.x+twin.width() {
 					partners[last-index] = codes[index]
 				}

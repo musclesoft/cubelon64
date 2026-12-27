@@ -79,6 +79,7 @@ func (study *bandStudy) idealColours(cell int) int {
 func (study *bandStudy) orderCell(underlay *spriteUnderlay, pixels []int, colours [2][2]int, weight, limit float64, levels [][]int) float64 {
 	total := 0.0
 	var tallies [2][8]flatTally
+	var errors [2][2][64]float64
 	for _, pixel := range pixels {
 		var options [2][2]int
 		var costs [2][2]float64
@@ -87,17 +88,22 @@ func (study *bandStudy) orderCell(underlay *spriteUnderlay, pixels []int, colour
 			costs[bank] = study.optionCosts(pixel, bank, options[bank])
 		}
 		cheapest, chosen := cheapestPair(costs, options, weight, study.bands)
+		if study.shares != nil {
+			cheapest *= study.shares[pixel]
+		}
 		total += cheapest
 		if total >= limit {
 			return total
 		}
 		if pixel < imageSize*imageSize {
 			quadrant := pixel/imageSize%8/flatSize*2 + pixel%8/flatSize
+			twin := 0
 			if cellOf(pixel) != cellOf(pixels[0]) {
-				quadrant += 4
+				twin = 1
 			}
 			for bank, choice := range chosen {
-				tallies[bank][quadrant].add(options[bank][choice], study.free(pixel, bank))
+				tallies[bank][4*twin+quadrant].add(options[bank][choice], study.free(pixel, bank))
+				errors[bank][twin][pixel/imageSize%8*8+pixel%8] = study.circle(float64(options[bank][choice]) - study.value(pixel, bank))
 			}
 		}
 		if levels == nil {
@@ -116,6 +122,33 @@ func (study *bandStudy) orderCell(underlay *spriteUnderlay, pixels []int, colour
 				total += flatPenalty
 			}
 		}
+	}
+	if study.blend > 0 {
+		for bank := range errors {
+			for twin := range errors[bank] {
+				total += study.blend * blendedError(&errors[bank][twin])
+			}
+		}
+	}
+	return total
+}
+
+func blendWeight() float64 {
+	return float64(studySetting("RIPPLE_RS_BLEND", 25)) / 100
+}
+
+func blendedError(errors *[64]float64) float64 {
+	total := 0.0
+	for number := range errors {
+		x, y := number%8, number/8
+		sum, count := 0.0, 0
+		for row := max(0, y-1); row <= min(7, y+1); row++ {
+			for column := max(0, x-1); column <= min(7, x+1); column++ {
+				sum += errors[row*8+column]
+				count++
+			}
+		}
+		total += math.Abs(sum) / float64(count)
 	}
 	return total
 }

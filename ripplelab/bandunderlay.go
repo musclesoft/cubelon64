@@ -2,6 +2,7 @@ package main
 
 type underlayLayout struct {
 	codes   [2][8][]uint8
+	other   *[8]layoutSprite
 	sprites [8]layoutSprite
 }
 
@@ -12,17 +13,20 @@ func (underlay *spriteUnderlay) mirrorPartner(sprite int) int {
 	return 7 - sprite
 }
 
-func (underlay *spriteUnderlay) spriteShape(sprite int) layoutSprite {
+func (underlay *spriteUnderlay) spriteShape(bank, sprite int) layoutSprite {
 	if underlay.layout != nil {
+		if bank == 1 && underlay.layout.other != nil {
+			return underlay.layout.other[sprite]
+		}
 		return underlay.layout.sprites[sprite]
 	}
 	return layoutSprite{multi: true, x: sprite * 24}
 }
 
-func (underlay *spriteUnderlay) spriteModes() (int, int) {
+func (underlay *spriteUnderlay) spriteModes(bank int) (int, int) {
 	multi, expand := 0, 0
 	for sprite := 0; sprite < 8; sprite++ {
-		shape := underlay.spriteShape(sprite)
+		shape := underlay.spriteShape(bank, sprite)
 		if shape.multi {
 			multi |= 1 << sprite
 		}
@@ -34,7 +38,7 @@ func (underlay *spriteUnderlay) spriteModes() (int, int) {
 }
 
 func (underlay *spriteUnderlay) spriteRow(bank, sprite, line int) uint32 {
-	shape := underlay.spriteShape(sprite)
+	shape := underlay.spriteShape(bank, sprite)
 	bits := 1
 	if shape.multi {
 		bits = 2
@@ -60,7 +64,7 @@ func (underlay *spriteUnderlay) spriteCodes(bank, sprite int) []uint8 {
 func (underlay *spriteUnderlay) levelAt(bank, index, back int) int {
 	x := index % imageSize
 	for sprite := 0; sprite < 8; sprite++ {
-		shape := underlay.spriteShape(sprite)
+		shape := underlay.spriteShape(bank, sprite)
 		if x < shape.x || x >= shape.x+shape.width() {
 			continue
 		}
@@ -76,19 +80,19 @@ func (underlay *spriteUnderlay) levelAt(bank, index, back int) int {
 	return back
 }
 
-func (underlay *spriteUnderlay) spriteUnit(sprite int) int {
-	return underlay.spriteShape(sprite).width() / 12
+func (underlay *spriteUnderlay) spriteUnit(bank, sprite int) int {
+	return underlay.spriteShape(bank, sprite).width() / 12
 }
 
 func (underlay *spriteUnderlay) unitCode(bank, sprite, unit, row int) uint8 {
 	return uint8(underlay.spriteRow(bank, sprite, row/2*2) >> (22 - 2*unit) & 3)
 }
 
-func (underlay *spriteUnderlay) spritePositions() ([8]int, int) {
+func (underlay *spriteUnderlay) spritePositions(bank int) ([8]int, int) {
 	var low [8]int
 	high := 0
 	for sprite := range low {
-		x := 88 + underlay.spriteShape(sprite).x
+		x := 88 + underlay.spriteShape(bank, sprite).x
 		low[sprite] = x & 255
 		if x > 255 {
 			high |= 1 << sprite

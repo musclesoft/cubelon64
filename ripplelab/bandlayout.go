@@ -3,6 +3,7 @@ package main
 import (
 	"runtime"
 	"sync"
+	"sync/atomic"
 )
 
 const (
@@ -12,6 +13,7 @@ const (
 type layoutSprite struct {
 	colour        int
 	expand, multi bool
+	unused        bool
 	x             int
 }
 
@@ -34,20 +36,31 @@ type layoutFitter struct {
 }
 
 func parallel(count int, work func(int)) {
+	if count < 2 || atomic.LoadInt32(&parallelBusy) > 0 {
+		for index := 0; index < count; index++ {
+			work(index)
+		}
+		return
+	}
+	if count >= runtime.NumCPU() {
+		atomic.AddInt32(&parallelBusy, 1)
+		defer atomic.AddInt32(&parallelBusy, -1)
+	}
 	var group sync.WaitGroup
-	workers := runtime.NumCPU()
-	for worker := 0; worker < workers; worker++ {
-		worker := worker
+	next := int64(-1)
+	for worker := 0; worker < min(count, runtime.NumCPU()); worker++ {
 		group.Add(1)
 		go func() {
 			defer group.Done()
-			for index := worker; index < count; index += workers {
+			for index := int(atomic.AddInt64(&next, 1)); index < count; index = int(atomic.AddInt64(&next, 1)) {
 				work(index)
 			}
 		}()
 	}
 	group.Wait()
 }
+
+var parallelBusy int32
 
 func (sprite layoutSprite) pixelWidth() int {
 	width := 1

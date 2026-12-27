@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 )
 
@@ -14,11 +15,15 @@ type bandStudy struct {
 	ownGroups  [][]int
 	back       [2][]int
 	fore       [2][]int
+	home       []int
 	bits       [2][]bool
+	blend      float64
 	bands      int
 	cellColors int
 	phase      []float64
+	pieces     [][]spritePiece
 	segment    int
+	shares     []float64
 	threshold  []float64
 }
 
@@ -90,7 +95,33 @@ func (study *bandStudy) value(index, bank int) float64 {
 }
 
 func (study *bandStudy) free(index, bank int) int {
-	return mod(int(math.Floor(study.value(index, bank)+study.threshold[(index/imageSize%8)*8+index%imageSize%8])), study.bands)
+	return mod(int(math.Floor(study.value(index, bank)+study.thresholdAt(index))), study.bands)
+}
+
+func (study *bandStudy) thresholdAt(index int) float64 {
+	row := index / imageSize
+	if row < len(study.home) {
+		row = study.home[row]
+	}
+	return study.threshold[row%8*8+index%imageSize%8]
+}
+
+func homeRows(maps [][]int) []int {
+	shown := make([][]int, 2*imageSize)
+	for _, rows := range maps {
+		for line, row := range rows {
+			shown[row] = append(shown[row], line)
+		}
+	}
+	result := make([]int, len(shown))
+	for row, lines := range shown {
+		result[row] = row % imageSize
+		if len(lines) > 0 {
+			slices.Sort(lines)
+			result[row] = lines[len(lines)/2]
+		}
+	}
+	return result
 }
 
 func mod(value, modulus int) int {
@@ -218,7 +249,7 @@ func (study *bandStudy) plan(v float64, set []int) (int, int, float64) {
 
 func (study *bandStudy) choose(index, bank int, set []int) int {
 	below, above, chanceAbove := study.plan(study.value(index, bank), set)
-	if study.threshold[(index/imageSize%8)*8+index%imageSize%8] < chanceAbove {
+	if study.thresholdAt(index) < chanceAbove {
 		return above
 	}
 	return below

@@ -3,11 +3,9 @@ package main
 import "math"
 
 const (
-	aspect       = 0.974
-	centre       = 95.5
-	imageSize    = 192
-	quarterSize  = 96
-	segmentCount = 4
+	aspect    = 0.974
+	centre    = 95.5
+	imageSize = 192
 )
 
 func classAt(segment int, dx, y float64) int {

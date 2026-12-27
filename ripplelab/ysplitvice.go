@@ -11,7 +11,7 @@ import (
 const (
 	blockPixels   = spriteDataRows * 12
 	testControl   = 0x30
-	testTop       = 55
+	testTop       = 56
 	testRamBlocks = 32
 	testSprites   = 0x0800
 	testBitmap    = 0x2000
@@ -93,11 +93,10 @@ func runYSplitTest() {
 func newTestScene(segment int) *testScene {
 	truth := &bandStudy{bands: 8, cellColors: 2, segment: segment}
 	truth.load()
-	plan := planSplits(truth.phase, segment)
+	fit, plan := chosenFit(truth)
 	scene := &testScene{plan: plan, layout: layoutSprites(plan)}
-	fit := fitTall(truth, plan, nil)
 	scene.stored, scene.underlay = fit.stored, fit.underlay
-	scene.alternate = studySetting("RIPPLE_YSPLIT_ALTERNATE", 0) == 1
+	scene.alternate = plan.Second
 	for frame := range plan.Layouts {
 		rows := plan.displayMap(frame)
 		if scene.alternate {
@@ -185,11 +184,11 @@ func (scene *testScene) spriteUses(bank int) []*spriteUse {
 				}
 				for column, use := range uses[first:] {
 					for pixel := 0; pixel < 12 && quad >= 0; pixel++ {
-						x := scene.underlay.spriteShape(column).x + pixel*scene.underlay.spriteUnit(column)
+						x := scene.underlay.spriteShape(bank, column).x + pixel*scene.underlay.spriteUnit(bank, column)
 						use.codes[row*12+pixel] = int8(scene.underlay.unitCode(bank, column, pixel, scene.quadRow(frame, quad, line, height)))
 						for offset := 0; offset < height; offset++ {
 							if at := line + offset; at >= 0 && at < imageSize {
-								if !scene.covered(bank, scene.maps[frame][at], x, scene.underlay.spriteUnit(column)) {
+								if !scene.covered(bank, scene.maps[frame][at], x, scene.underlay.spriteUnit(bank, column)) {
 									use.shown[row*12+pixel] = true
 								}
 							}
@@ -201,6 +200,28 @@ func (scene *testScene) spriteUses(bank int) []*spriteUse {
 		}
 	}
 	return uses
+}
+
+func spriteRowsFit(plan *ysplitPlan) bool {
+	layout := layoutSprites(plan)
+	for frame := range layout.quads {
+		for next := spriteDataRows; next < len(layout.heights[frame]); next += spriteDataRows {
+			if layout.heights[frame][next-1] == 1 && layout.heights[frame][next] == 1 {
+				return false
+			}
+		}
+		rows := separateUpperCopies(plan.displayMap(frame))
+		line := plan.Layouts[frame].P
+		for _, height := range layout.heights[frame] {
+			for at := max(line, 0) + 1; at < min(line+height, imageSize); at++ {
+				if rows[at]/imageSize != rows[at-1]/imageSize {
+					return false
+				}
+			}
+			line += height
+		}
+	}
+	return true
 }
 
 func (scene *testScene) quadRow(frame, quad, line, height int) int {
@@ -421,12 +442,8 @@ func (scene *testScene) source() string {
 	emit(".code\n.byte 0\n.word $080D\n.word 10\n.byte $9E, \"2064\", 0\n.word 0\n.res 3")
 	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #$7F\n sta $DC0D\n sta $DD0D\n lda $DC0D\n lda $DD0D")
 	emit(" lda #0\n sta $D020\n sta $D021\n sta $D015\n sta $D01D\n sta rotation\n lda #$96\n sta $DD00\n lda #$08\n sta $D016\n lda #$%02X\n sta $D018\n lda #$%02X\n sta $D011", scene.screens[0]<<4|testMainBit, testControl|3)
-	positions, high := scene.underlay.spritePositions()
-	for column := 0; column < 8; column++ {
-		emit(" lda #%d\n sta $%04X", positions[column], 0xD000+2*column)
-	}
-	multi, expand := scene.underlay.spriteModes()
-	emit(" lda #$%02X\n sta $D010\n lda #$%02X\n sta $D01C\n lda #$%02X\n sta $D01D\n lda #$FF\n sta $D017\n sta $D01B", high, multi, expand)
+	scene.spriteShapes(emit, 0)
+	emit(" lda #$FF\n sta $D017\n sta $D01B")
 	for bank := 0; bank < 2; bank++ {
 		for part := 0; part < 3; part++ {
 			emit(" ldx #0\n jsr remap%d%d", bank, part)
@@ -443,12 +460,24 @@ func (scene *testScene) source() string {
 	return source.String()
 }
 
+func (scene *testScene) spriteShapes(emit func(string, ...any), bank int) {
+	positions, high := scene.underlay.spritePositions(bank)
+	for column := 0; column < 8; column++ {
+		emit(" lda #%d\n sta $%04X", positions[column], 0xD000+2*column)
+	}
+	multi, expand := scene.underlay.spriteModes(bank)
+	emit(" lda #$%02X\n sta $D010\n lda #$%02X\n sta $D01C\n lda #$%02X\n sta $D01D", high, multi, expand)
+}
+
 func (scene *testScene) frameSource(emit func(string, ...any), bank, frame int) {
 	events, stripes := scene.events(frame)
 	emit("frame%d%d:\n:\n bit $D011\n bpl :-\n:\n bit $D011\n bmi :-", bank, frame)
 	emit("top%d%d:\n lda #$%02X\n sta $D011\n lda #$%02X\n sta $D018\n lda #$FF\n sta $D017\n sta $D015", bank, frame, testControl|scene.start(frame)&7, scene.screens[0]<<4|testMainBit)
 	if frame == 0 {
 		emit(" lda #$%02X\n sta $DD00\n ldx rotation", []int{0x96, 0x94}[bank])
+		if scene.underlay.layout != nil && scene.underlay.layout.other != nil {
+			scene.spriteShapes(emit, bank)
+		}
 		registers, levels := scene.spriteColourRegisters(bank)
 		for index, register := range registers {
 			emit(" lda ring+%d,x\n sta $%04X", levels[index], register)
@@ -627,8 +656,8 @@ func (scene *testScene) verify(memory []byte, symbols map[string]uint16) {
 			for number, register := range registers {
 				colours = colours && int(state.Registers[register-0xD000]&15) == rotated(levels[number], rotation)
 			}
-			multi, expand := scene.underlay.spriteModes()
-			positions, high := scene.underlay.spritePositions()
+			multi, expand := scene.underlay.spriteModes(bank)
+			positions, high := scene.underlay.spritePositions(bank)
 			colours = colours && int(state.Registers[0x10]) == high && int(state.Registers[0x1C]) == multi && int(state.Registers[0x1D]) == expand
 			for column, position := range positions {
 				colours = colours && int(state.Registers[2*column]) == position
@@ -643,9 +672,9 @@ func (scene *testScene) verify(memory []byte, symbols map[string]uint16) {
 				sprite := state.Sprites[column]
 				matches := sprite.Display
 				for pixel := 0; pixel < 12 && matches; pixel++ {
-					x := scene.underlay.spriteShape(column).x + pixel*scene.underlay.spriteUnit(column)
+					x := scene.underlay.spriteShape(bank, column).x + pixel*scene.underlay.spriteUnit(bank, column)
 					shift := 6 - 2*(pixel%4)
-					matches = scene.covered(bank, row, x, scene.underlay.spriteUnit(column)) || sprite.Data[pixel/4]>>shift&3 == scene.underlay.unitCode(bank, column, pixel, row)
+					matches = scene.covered(bank, row, x, scene.underlay.spriteUnit(bank, column)) || sprite.Data[pixel/4]>>shift&3 == scene.underlay.unitCode(bank, column, pixel, row)
 				}
 				if !matches {
 					badSprites++

@@ -10,6 +10,7 @@ import (
 const (
 	searchReach    = 16
 	searchRestarts = 24
+	scrollSlack    = 0.05
 )
 
 type searchLayout struct {
@@ -22,6 +23,7 @@ type searchState [3]searchLayout
 type splitSearch struct {
 	flicker   float64
 	maxSplits int
+	scroll    float64
 	planner   *planner
 	second    bool
 	source    []float64
@@ -47,6 +49,9 @@ func searchSplits(truth []float64, segment int, flicker float64, second bool) (*
 		go func() {
 			defer group.Done()
 			results[restart], costs[restart] = search.descend(search.seed(restart))
+			if second && !spriteRowsFit(&ysplitPlan{Layouts: results[restart].layouts(), Second: true}) {
+				costs[restart] = math.Inf(1)
+			}
 			<-slots
 		}()
 	}
@@ -58,7 +63,7 @@ func searchSplits(truth []float64, segment int, flicker float64, second bool) (*
 		}
 	}
 	state := results[best]
-	if second {
+	if second && search.scroll == 0 {
 		truth := &bandStudy{bands: 8, cellColors: 2, segment: segment}
 		truth.load()
 		state = refineTallPlan(truth, search, state)
@@ -70,6 +75,7 @@ func newSplitSearch(truth []float64, segment int, flicker float64, second bool) 
 	search := &splitSearch{
 		flicker:   flicker,
 		maxSplits: studySetting("RIPPLE_YSPLIT_MAXSPLITS", 0),
+		scroll:    float64(studySetting("RIPPLE_YSPLIT_SCROLL", -1)) / 100,
 		planner:   newPlanner(truth),
 		second:    second,
 		source:    sourceLines(segment),
@@ -79,7 +85,27 @@ func newSplitSearch(truth []float64, segment int, flicker float64, second bool) 
 	if (&bandStudy{segment: segment}).leftRightFolded() {
 		search.width = imageSize / 2
 	}
+	if search.scroll < 0 {
+		search.scroll = idealScrollShare(truth)
+	}
 	return search
+}
+
+func idealScrollShare(phase []float64) float64 {
+	const visibleSpeed = 0.5
+	wrap := func(difference float64) float64 { return difference - math.Floor(difference+0.5) }
+	moving := 0
+	for y := 1; y < imageSize-1; y++ {
+		for x := 1; x < imageSize-1; x++ {
+			at := y*imageSize + x
+			across := wrap(phase[at+1]-phase[at-1]) / 2
+			down := wrap(phase[at+imageSize]-phase[at-imageSize]) / 2
+			if math.Abs(down)/48 > visibleSpeed*(across*across+down*down) {
+				moving++
+			}
+		}
+	}
+	return float64(moving) / float64((imageSize-2)*(imageSize-2))
 }
 
 func (search *splitSearch) descend(state searchState) (searchState, float64) {
@@ -196,7 +222,23 @@ func (search *splitSearch) allowed(state *searchState) bool {
 	for _, count := range rows {
 		used += count
 	}
-	return used <= search.planner.budget && startsAllowed(starts)
+	return used <= search.planner.budget && startsAllowed(starts) && (!search.second || screensFit(rows))
+}
+
+func screensFit(seamRows [planBlocks]int) bool {
+	const screenBytes, seamFrom, seamTo = 0x400, 64, 256
+	free := 0
+	for slot := 0; slot < 8; slot++ {
+		taken := false
+		for block, count := range seamRows {
+			from := block*imageSize/planBlocks*40 + seamFrom
+			taken = taken || count > 0 && from < (slot+1)*screenBytes && from-seamFrom+seamTo > slot*screenBytes
+		}
+		if !taken {
+			free++
+		}
+	}
+	return free >= 2
 }
 
 func (state *searchState) layouts() []ysplitLayout {
@@ -291,7 +333,27 @@ func (search *splitSearch) cost(state *searchState, buffer *searchBuffer) float6
 			}
 		}
 	}
-	return (match + search.flicker*motion) / float64(3*imageSize*search.width)
+	shares := stepShares(&buffer.maps)
+	return (match+search.flicker*motion)/float64(3*imageSize*search.width) + search.scrollMiss(shares[0]) + search.scrollMiss(shares[1])
+}
+
+func (search *splitSearch) scrollMiss(share float64) float64 {
+	if search.scroll == 0 {
+		return 0
+	}
+	return math.Max(0, math.Abs(share-search.scroll)-scrollSlack)
+}
+
+func stepShares(maps *[3][imageSize]int) [2]float64 {
+	var result [2]float64
+	for step := range result {
+		for line := range maps[step] {
+			if maps[step][line]%imageSize != maps[step+1][line]%imageSize {
+				result[step] += 1.0 / imageSize
+			}
+		}
+	}
+	return result
 }
 
 func (search *splitSearch) plan(state searchState) *ysplitPlan {

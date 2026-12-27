@@ -47,7 +47,6 @@ type tallLayout struct {
 
 type tallFitter struct {
 	bank   int
-	full   *bandStudy
 	shown  []bool
 	layout *tallLayout
 	main   []tallCosts
@@ -57,6 +56,28 @@ type tallFitter struct {
 }
 
 func fitTall(truth *bandStudy, plan *ysplitPlan, fixed *[2]tallColours) tallFit {
+	weight := blendWeight()
+	blended := fitBlended(truth, plan, fixed, weight)
+	if plan.hasCuts() || weight == 0 {
+		return blended
+	}
+	plain := fitBlended(truth, plan, fixed, 0)
+	if splitScore(truth, plain.pictures, plan) < splitScore(truth, blended.pictures, plan) {
+		return plain
+	}
+	return blended
+}
+
+func fitBlended(truth *bandStudy, plan *ysplitPlan, fixed *[2]tallColours, weight float64) tallFit {
+	return fitChosen(truth, plan, weight, func(fitter *tallFitter, bank int) tallColours {
+		if fixed != nil {
+			return fixed[bank]
+		}
+		return fitter.bestColours(fitter.layout.initial[bank])
+	})
+}
+
+func fitChosen(truth *bandStudy, plan *ysplitPlan, weight float64, choose func(fitter *tallFitter, bank int) tallColours) tallFit {
 	const stored2 = 2 * imageSize * imageSize
 	var maps [][]int
 	for frame := range plan.Layouts {
@@ -71,11 +92,13 @@ func fitTall(truth *bandStudy, plan *ysplitPlan, fixed *[2]tallColours) tallFit 
 	if truth.folded() {
 		phase = turnedTarget(phase, source, maps)
 	}
-	stored := &bandStudy{bands: 8, cellColors: 2, phase: phase[:imageSize*imageSize], segment: truth.segment, threshold: truth.threshold, ownGroups: truth.ownGroups}
+	stored := &bandStudy{bands: 8, cellColors: 2, phase: phase[:imageSize*imageSize], pieces: truth.pieces, segment: truth.segment, threshold: truth.threshold, ownGroups: truth.ownGroups}
+	stored.blend = weight
 	full := *stored
 	full.phase = phase
-	layout := newTallLayout(stored)
-	underlay := &spriteUnderlay{layout: layout.sprites}
+	stored.home, full.home = homeRows(maps), homeRows(maps)
+	layouts := newTallLayouts(stored)
+	underlay := &spriteUnderlay{layout: layouts[0].sprites}
 	var levels [2][]int
 	var colours [2]tallColours
 	var fitters [2]*tallFitter
@@ -91,17 +114,13 @@ func fitTall(truth *bandStudy, plan *ysplitPlan, fixed *[2]tallColours) tallFit 
 		full.fore[bank], full.back[bank] = make([]int, layoutCells), make([]int, layoutCells)
 		stored.bits[bank] = full.bits[bank][:imageSize*imageSize]
 		stored.fore[bank], stored.back[bank] = full.fore[bank], full.back[bank]
-		fitters[bank] = newTallFitter(stored, layout, truth.phase, maps, bank)
-		fitters[bank].full, fitters[bank].shown = &full, shownPixels(maps)
-		if fixed != nil {
-			colours[bank] = fixed[bank]
-		} else {
-			colours[bank] = fitters[bank].bestColours(layout.initial[bank])
-		}
+		fitters[bank] = newTallFitter(stored, layouts[bank], truth.phase, maps, bank)
+		fitters[bank].shown = shownPixels(maps)
+		colours[bank] = choose(fitters[bank], bank)
 		underlay.own[bank], underlay.shared[bank] = colours[bank].own, colours[bank].shared
 		levels[bank] = fitters[bank].realise(&full, underlay, &colours[bank])
 	}
-	orderColours(fitters, &full, underlay, &colours, levels)
+	orderColours(fitters, &full, underlay, &colours, levels, maps)
 	if stored.leftRightFolded() {
 		stored.mirrorLeftRight(underlay, levels)
 	} else if stored.folded() {
@@ -472,10 +491,16 @@ func newTallFitter(study *bandStudy, layout *tallLayout, truth []float64, maps [
 		for line, row := range rows {
 			for x := 0; x < imageSize; x++ {
 				pixel := row*imageSize + x
-				value := 8*(truth[line*imageSize+x]+frameDrift(frame)) + float64(bank)/2
-				values[pixel] = append(values[pixel], value)
-				if study.folded() && pixel <= last {
-					values[last-pixel] = append(values[last-pixel], value)
+				drifted := []int{frame}
+				if row >= imageSize {
+					drifted = []int{0, 1, 2}
+				}
+				for _, each := range drifted {
+					value := 8*(truth[line*imageSize+x]+frameDrift(each)) + float64(bank)/2
+					values[pixel] = append(values[pixel], value)
+					if study.folded() && pixel <= last {
+						values[last-pixel] = append(values[last-pixel], value)
+					}
 				}
 			}
 		}
@@ -489,7 +514,7 @@ func newTallFitter(study *bandStudy, layout *tallLayout, truth []float64, maps [
 		for index, pixel := range studyCellPixels(cell) {
 			line, x := index/8, index%8
 			addCosts(&fitter.main[cell][line/2][x], &penalty, values[pixel], mainShare)
-			addCosts(&fitter.upper[cell][line/2][x], &penalty, values[last+1+pixel], mainShare)
+			addCosts(&fitter.upper[cell][line/2][x], &penalty, values[last+1+pixel], mainShare/3)
 		}
 	})
 	if study.leftRightFolded() {
@@ -665,7 +690,7 @@ func (fitter *tallFitter) solveCell(cell int, colours *tallColours) (int, int, f
 				total += choice.cost
 			}
 			if total < bestCost {
-				total += fitter.flatCost(cell, &choice)
+				total += fitter.neighbourhoodCost(cell, &choice)
 			}
 			if total < bestCost {
 				bestFore, bestBack, bestCost = fore, back, total
@@ -675,41 +700,47 @@ func (fitter *tallFitter) solveCell(cell int, colours *tallColours) (int, int, f
 	return bestFore, bestBack, bestCost
 }
 
-func (fitter *tallFitter) flatCost(cell int, choice *cellChoice) float32 {
-	total := fitter.flatQuadrants(cell, choice, false)
+func (fitter *tallFitter) neighbourhoodCost(cell int, choice *cellChoice) float32 {
+	total := fitter.drawnCellCost(cell, choice, false)
 	if twin := fitter.study.mirrored(cell); fitter.study.leftRightFolded() && fitter.study.ownsBits(twin) {
-		total += fitter.flatQuadrants(twin, choice, true)
+		total += fitter.drawnCellCost(twin, choice, true)
 	}
-	return float32(total * flatPenalty)
+	return float32(total)
 }
 
-func (fitter *tallFitter) flatQuadrants(cell int, choice *cellChoice, flipped bool) int {
+func (fitter *tallFitter) drawnCellCost(cell int, choice *cellChoice, flipped bool) float64 {
 	study, pixels := fitter.study, studyCellPixels(cell)
-	result := 0
+	var levels [64]int
+	var errors [64]float64
+	for number, pixel := range pixels {
+		line, x := number/8, number%8
+		if flipped {
+			x = 7 - x
+		}
+		levels[number] = choice.fore
+		if behind := choice.behind[line/2][x]; behind != choice.fore {
+			target := study.free(pixel, fitter.bank)
+			if study.ringGap(target, behind) < study.ringGap(target, choice.fore) {
+				levels[number] = behind
+			}
+		}
+		errors[number] = study.circle(float64(levels[number]) - study.value(pixel, fitter.bank))
+	}
+	total := 0.0
 	for quadrant := 0; quadrant < 4; quadrant++ {
 		var tally flatTally
 		for number := 0; number < flatSize*flatSize; number++ {
-			line := quadrant/2*flatSize + number/flatSize
-			x := quadrant%2*flatSize + number%flatSize
-			source := x
-			if flipped {
-				source = 7 - x
-			}
-			pixel := pixels[line*8+x]
-			level := choice.fore
-			if behind := choice.behind[line/2][source]; behind != choice.fore {
-				target := study.free(pixel, fitter.bank)
-				if study.ringGap(target, behind) < study.ringGap(target, choice.fore) {
-					level = behind
-				}
-			}
-			tally.add(level, study.free(pixel, fitter.bank))
+			index := (quadrant/2*flatSize+number/flatSize)*8 + quadrant%2*flatSize + number%flatSize
+			tally.add(levels[index], study.free(pixels[index], fitter.bank))
 		}
 		if tally.flat() {
-			result++
+			total += flatPenalty
 		}
 	}
-	return result
+	if study.blend > 0 {
+		total += study.blend * blendedError(&errors)
+	}
+	return total
 }
 
 type tallPart struct {

@@ -51,10 +51,35 @@ func (plan *ysplitPlan) displayMap(frame int) []int {
 	return result
 }
 
+const borrowMargin = 0.1
+
 type splitLevels [2][3][]int
 
 func splitPictures(truth *bandStudy, plan *ysplitPlan) splitLevels {
-	return fitTall(truth, plan, nil).pictures
+	return bestFit(truth, plan).pictures
+}
+
+func bestFit(truth *bandStudy, plan *ysplitPlan) tallFit {
+	own := fitTall(truth, plan, nil)
+	if !plan.Second || !plan.hasCuts() {
+		return own
+	}
+	seamless := &ysplitPlan{Layouts: make([]ysplitLayout, len(plan.Layouts)), Phase: truth.phase, Segment: truth.segment}
+	colours := fitTall(truth, seamless, nil).colours
+	borrowed := fitTall(truth, plan, &colours)
+	if splitScore(truth, borrowed.pictures, plan) < splitScore(truth, own.pictures, plan)-borrowMargin {
+		return borrowed
+	}
+	return own
+}
+
+func (plan *ysplitPlan) hasCuts() bool {
+	for _, layout := range plan.Layouts {
+		if len(layout.Cuts) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func turnedTarget(phase, source []float64, maps [][]int) []float64 {
@@ -126,7 +151,9 @@ func averagePosition(phase, source []float64, maps [][]int) []float64 {
 	for frame, rows := range maps {
 		for line, row := range rows {
 			lines[row] += line
-			drift[row] += frameDrift(frame)
+			if row < imageSize {
+				drift[row] += frameDrift(frame)
+			}
 			count[row]++
 		}
 	}

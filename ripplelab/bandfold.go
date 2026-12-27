@@ -156,7 +156,7 @@ func (underlay *spriteUnderlay) unfoldJobs() []unfoldJob {
 	for sprite := 0; sprite < spriteSources; sprite++ {
 		partner := underlay.mirrorPartner(sprite)
 		table := reversePairsPage
-		if multi, _ := underlay.spriteModes(); multi>>sprite&1 == 0 {
+		if multi, _ := underlay.spriteModes(0); multi>>sprite&1 == 0 {
 			table = reverseBitsPage
 		}
 		mirrorRow := imageSize/2 - 1 + sprite + partner

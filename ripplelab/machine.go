@@ -7,8 +7,6 @@ import (
 
 const (
 	cyclesPerFrame = 19656
-	linesPerFrame  = 312
-	returnAddress  = 0x0200
 	stepLimit      = 50_000_000
 )
 

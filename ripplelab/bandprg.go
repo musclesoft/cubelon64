@@ -143,8 +143,8 @@ func bandSource(study *bandStudy, underlay *spriteUnderlay) string {
 	emit(".code\n.byte 0\n.word $080D\n.word 10\n.byte $9E, \"2064\", 0\n.word 0\n.res 3")
 	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #0\n sta $D020\n sta $D021\n sta step\n sta remapflag\n sta framecount\n lda #3\n sta phase")
 	emit(" lda #$7F\n sta $DC0D\n sta $DD0D\n lda $DC0D\n lda $DD0D\n lda #$96\n sta $DD00\n lda #$08\n sta $D016\n lda #$08\n sta $D018\n lda #$3B\n sta $D011")
-	multi, expand := underlay.spriteModes()
-	positions, high := underlay.spritePositions()
+	multi, expand := underlay.spriteModes(0)
+	positions, high := underlay.spritePositions(0)
 	emit(" lda #$FF\n sta $D015\n sta $D017\n sta $D01B\n lda #$%02X\n sta $D01C\n lda #$%02X\n sta $D01D\n lda #$%02X\n sta $D010", multi, expand, high)
 	for column := 0; column < 8; column++ {
 		emit(" lda #%d\n sta $%04X", positions[column], 0xD000+2*column)

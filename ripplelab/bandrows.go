@@ -85,7 +85,7 @@ func (segment *demoSegment) rowJobs() []rowJob {
 		jobs = append(jobs, rowJob{from: address(sprite, source), rows: 1, table: table, to: address(partner, row)})
 	}
 	for sprite := 0; sprite < 8; sprite++ {
-		if underlay.spriteShape(sprite).x >= imageSize/2 {
+		if underlay.spriteShape(0, sprite).x >= imageSize/2 {
 			continue
 		}
 		if study.folded() {
@@ -99,7 +99,7 @@ func (segment *demoSegment) rowJobs() []rowJob {
 		}
 		partner := underlay.mirrorPartner(sprite)
 		table := reversePairsPage
-		if multi, _ := underlay.spriteModes(); multi>>sprite&1 == 0 {
+		if multi, _ := underlay.spriteModes(0); multi>>sprite&1 == 0 {
 			table = reverseBitsPage
 		}
 		for row := 0; row < total; row++ {

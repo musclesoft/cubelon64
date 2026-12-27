@@ -11,12 +11,11 @@ import (
 )
 
 const (
-	demoConsts       = 0x06D0
-	demoFadeStart    = 262
-	demoBlackCall    = 289
-	demoSegmentCalls = 320
-	demoGaps         = 5
-	demoPieces       = 2
+	demoConsts    = 0x06D0
+	demoFadeStart = 262
+	demoBlackCall = 289
+	demoGaps      = 5
+	demoPieces    = 2
 )
 
 type demoSegment struct {
@@ -134,8 +133,8 @@ func (segment *demoSegment) constants() []int {
 	values := []int{underlay.shared[0][0], underlay.shared[1][0], underlay.shared[0][1], underlay.shared[1][1]}
 	values = append(values, underlay.own[0][:]...)
 	values = append(values, underlay.own[1][:]...)
-	multi, expand := underlay.spriteModes()
-	positions, high := underlay.spritePositions()
+	multi, expand := underlay.spriteModes(0)
+	positions, high := underlay.spritePositions(0)
 	values = append(values, multi, expand, high)
 	return append(values, positions[:]...)
 }

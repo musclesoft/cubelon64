@@ -11,19 +11,10 @@ const (
 	planSpread = 7
 )
 
-var defaultFlickerPercent = map[int]int{1: 50, 4: 50}
-
 type planner struct {
 	budget int
 	errors [513]float32
 	truth  []float64
-}
-
-func planSplits(truth []float64, segment int) *ysplitPlan {
-	weight := float64(studySetting("RIPPLE_YSPLIT_FLICKER", defaultFlickerPercent[segment])) / 100
-	plan, _ := searchSplits(truth, segment, weight, studySetting("RIPPLE_YSPLIT_ALTERNATE", 0) == 1)
-	plan.Segment = segment
-	return plan
 }
 
 func startsAllowed(starts [3]int) bool {
