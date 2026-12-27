@@ -12,6 +12,7 @@ const (
 	searchFinalists = 4
 	farthestMove    = 2.0
 	nearbyLines     = 24
+	longestSeam     = 3
 )
 
 type searchLayout struct {
@@ -50,7 +51,50 @@ func searchSplits(truth []float64, segment int, flicker float64, second bool) (*
 		search.wanted = nearby
 		result, cost = search.run()
 	}
+	result, cost = search.shorten(result, cost)
 	return search.plan(result), cost
+}
+
+func (search *splitSearch) shorten(state searchState, cost float64) (searchState, float64) {
+	buffer := &searchBuffer{target: make([]float64, 2*imageSize*imageSize)}
+	for block := 1; block < planBlocks; block++ {
+		if max(state[0].cuts[block], state[1].cuts[block], state[2].cuts[block]) <= longestSeam {
+			continue
+		}
+		best, bestCost := state, math.Inf(1)
+		for _, target := range []int{block - 1, block + 1} {
+			for _, moved := range []int8{2, longestSeam} {
+				candidate, fits := splitSeam(state, block, target, moved)
+				if !fits || !search.allowed(&candidate) || !search.buildable(&candidate) {
+					continue
+				}
+				if value := search.cost(&candidate, buffer); value < bestCost {
+					best, bestCost = candidate, value
+				}
+			}
+		}
+		if !math.IsInf(bestCost, 1) {
+			state, cost = best, bestCost
+		}
+	}
+	return state, cost
+}
+
+func splitSeam(state searchState, block, target int, moved int8) (searchState, bool) {
+	if target <= 0 || target >= planBlocks {
+		return state, false
+	}
+	for frame := range state {
+		length := state[frame].cuts[block]
+		if state[frame].cuts[target] != 0 {
+			return state, false
+		}
+		if length > longestSeam {
+			second := max(2, min(moved, length-2))
+			state[frame].cuts[block], state[frame].cuts[target] = length-second, second
+		}
+	}
+	return state, true
 }
 
 func (search *splitSearch) run() (searchState, float64) {

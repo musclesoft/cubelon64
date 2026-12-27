@@ -22,6 +22,7 @@ image moves there, including the step across the bank switch. `RIPPLE_YSPLIT_SEA
 positions again and overwrite `ysplit_layouts.json`.
 If the strip at the top or bottom edge of a found layout scrolls on both steps inside a bank against the direction of the ideal image within
 24 lines of it, the search runs again with every line's direction taken from the 24 lines around it.
+A found seam of 4 or 5 lines is then split over two neighbouring character rows.
 `RIPPLE_YSPLIT_TUNED=1` makes `ysplittest` use the optimised splits.
 
 ## Files
