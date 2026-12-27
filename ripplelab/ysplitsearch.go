@@ -3,14 +3,15 @@ package main
 import (
 	"math"
 	"math/rand"
-	"runtime"
-	"sync"
+	"sort"
 )
 
 const (
-	searchReach    = 16
-	searchRestarts = 24
-	scrollSlack    = 0.05
+	searchReach     = 16
+	searchRestarts  = 24
+	searchFinalists = 4
+	farthestMove    = 2.0
+	nearbyLines     = 24
 )
 
 type searchLayout struct {
@@ -20,15 +21,20 @@ type searchLayout struct {
 
 type searchState [3]searchLayout
 
+type lineMotion struct {
+	clarity, down float64
+}
+
 type splitSearch struct {
-	flicker   float64
-	maxSplits int
-	scroll    float64
-	planner   *planner
-	second    bool
-	source    []float64
-	turned    bool
-	width     int
+	motionWeight float64
+	wanted       [imageSize]lineMotion
+	flicker      float64
+	maxSplits    int
+	planner      *planner
+	second       bool
+	source       []float64
+	turned       bool
+	width        int
 }
 
 type searchBuffer struct {
@@ -38,86 +44,117 @@ type searchBuffer struct {
 
 func searchSplits(truth []float64, segment int, flicker float64, second bool) (*ysplitPlan, float64) {
 	search := newSplitSearch(truth, segment, flicker, second)
-	results := make([]searchState, searchRestarts)
-	costs := make([]float64, searchRestarts)
-	var group sync.WaitGroup
-	slots := make(chan struct{}, runtime.NumCPU())
-	for restart := range results {
-		restart := restart
-		group.Add(1)
-		slots <- struct{}{}
-		go func() {
-			defer group.Done()
-			results[restart], costs[restart] = search.descend(search.seed(restart))
-			if second && !spriteRowsFit(&ysplitPlan{Layouts: results[restart].layouts(), Second: true}) {
-				costs[restart] = math.Inf(1)
-			}
-			<-slots
-		}()
+	result, cost := search.run()
+	nearby := idealLineMotion(truth, nearbyLines)
+	if search.edgesOppose(&result, &nearby) {
+		search.wanted = nearby
+		result, cost = search.run()
 	}
-	group.Wait()
+	return search.plan(result), cost
+}
+
+func (search *splitSearch) run() (searchState, float64) {
+	seeds := make([]searchState, searchRestarts)
+	for restart := range seeds {
+		seeds[restart] = search.seed(restart)
+	}
+	starts, motion := search.descendAll(seeds, search.motionCost)
+	order := make([]int, len(starts))
+	for index := range order {
+		order[index] = index
+	}
+	sort.SliceStable(order, func(a, b int) bool { return motion[order[a]] < motion[order[b]] })
+	finalists := make([]searchState, searchFinalists)
+	for index := range finalists {
+		finalists[index] = starts[order[index]]
+	}
+	results, costs := search.descendAll(finalists, search.cost)
 	best := 0
-	for restart, cost := range costs {
+	for index, cost := range costs {
 		if cost < costs[best] {
-			best = restart
+			best = index
 		}
 	}
-	state := results[best]
-	if second && search.scroll == 0 {
-		truth := &bandStudy{bands: 8, cellColors: 2, segment: segment}
-		truth.load()
-		state = refineTallPlan(truth, search, state)
+	return results[best], costs[best]
+}
+
+func (search *splitSearch) edgesOppose(state *searchState, nearby *[imageSize]lineMotion) bool {
+	buffer := &searchBuffer{}
+	search.fillMaps(state, buffer)
+	for _, line := range []int{0, imageSize - 1} {
+		against := true
+		for frame := 1; frame < len(buffer.maps); frame++ {
+			moved := buffer.maps[frame-1][line]%imageSize - buffer.maps[frame][line]%imageSize
+			against = against && float64(moved)*nearby[line].down < 0
+		}
+		if against {
+			return true
+		}
 	}
-	return search.plan(state), costs[best]
+	return false
+}
+
+func (search *splitSearch) descendAll(states []searchState, score func(*searchState, *searchBuffer) float64) ([]searchState, []float64) {
+	results, costs := make([]searchState, len(states)), make([]float64, len(states))
+	parallel(len(states), func(index int) {
+		results[index], costs[index] = search.descend(states[index], score)
+	})
+	return results, costs
 }
 
 func newSplitSearch(truth []float64, segment int, flicker float64, second bool) *splitSearch {
 	search := &splitSearch{
-		flicker:   flicker,
-		maxSplits: studySetting("RIPPLE_YSPLIT_MAXSPLITS", 0),
-		scroll:    float64(studySetting("RIPPLE_YSPLIT_SCROLL", -1)) / 100,
-		planner:   newPlanner(truth),
-		second:    second,
-		source:    sourceLines(segment),
-		turned:    (&bandStudy{segment: segment}).folded(),
-		width:     imageSize,
+		flicker:      flicker,
+		maxSplits:    studySetting("RIPPLE_YSPLIT_MAXSPLITS", 0),
+		motionWeight: float64(studySetting("RIPPLE_YSPLIT_MOTION", 20)) / 1000,
+		planner:      newPlanner(truth),
+		second:       second,
+		source:       sourceLines(segment),
+		turned:       (&bandStudy{segment: segment}).folded(),
+		width:        imageSize,
 	}
 	if (&bandStudy{segment: segment}).leftRightFolded() {
 		search.width = imageSize / 2
 	}
-	if search.scroll < 0 {
-		search.scroll = idealScrollShare(truth)
-	}
+	search.wanted = idealLineMotion(truth, 0)
 	return search
 }
 
-func idealScrollShare(phase []float64) float64 {
-	const visibleSpeed = 0.5
-	wrap := func(difference float64) float64 { return difference - math.Floor(difference+0.5) }
-	moving := 0
-	for y := 1; y < imageSize-1; y++ {
-		for x := 1; x < imageSize-1; x++ {
-			at := y*imageSize + x
-			across := wrap(phase[at+1]-phase[at-1]) / 2
-			down := wrap(phase[at+imageSize]-phase[at-imageSize]) / 2
-			if math.Abs(down)/48 > visibleSpeed*(across*across+down*down) {
-				moving++
+func idealLineMotion(phase []float64, spread int) [imageSize]lineMotion {
+	const reach, steepest = 2, 0.12
+	var sum, size, square [imageSize]float64
+	for y := reach; y < imageSize-reach; y++ {
+		for x := 0; x < imageSize; x++ {
+			difference := phase[(y+reach)*imageSize+x] - phase[(y-reach)*imageSize+x]
+			slope := (difference - math.Floor(difference+0.5)) / (2 * reach)
+			if math.Abs(slope) < steepest {
+				sum[y], size[y], square[y] = sum[y]+slope, size[y]+math.Abs(slope), square[y]+slope*slope
 			}
 		}
 	}
-	return float64(moving) / float64((imageSize-2)*(imageSize-2))
+	var result [imageSize]lineMotion
+	for y := range result {
+		pooled, magnitude, power := 0.0, 0.0, 0.0
+		for near := max(0, y-spread); near <= min(imageSize-1, y+spread); near++ {
+			pooled, magnitude, power = pooled+sum[near], magnitude+size[near], power+square[near]
+		}
+		if power > 0 {
+			result[y] = lineMotion{clarity: math.Abs(pooled) / magnitude, down: math.Max(-farthestMove, math.Min(farthestMove, -pooled/48/power))}
+		}
+	}
+	return result
 }
 
-func (search *splitSearch) descend(state searchState) (searchState, float64) {
+func (search *splitSearch) descend(state searchState, score func(*searchState, *searchBuffer) float64) (searchState, float64) {
 	buffer := &searchBuffer{target: make([]float64, 2*imageSize*imageSize)}
-	cost := search.cost(&state, buffer)
+	cost := score(&state, buffer)
 	for {
 		best, bestCost := state, cost
 		for _, candidate := range neighbours(state) {
 			if !search.allowed(&candidate) {
 				continue
 			}
-			if value := search.cost(&candidate, buffer); value < bestCost-1e-9 {
+			if value := score(&candidate, buffer); value < bestCost-1e-9 && search.buildable(&candidate) {
 				best, bestCost = candidate, value
 			}
 		}
@@ -126,6 +163,10 @@ func (search *splitSearch) descend(state searchState) (searchState, float64) {
 		}
 		state, cost = best, bestCost
 	}
+}
+
+func (search *splitSearch) buildable(state *searchState) bool {
+	return !search.second || spriteRowsFit(&ysplitPlan{Layouts: state.layouts(), Second: true})
 }
 
 func (search *splitSearch) seed(restart int) searchState {
@@ -147,7 +188,7 @@ func (search *splitSearch) seed(restart int) searchState {
 			}
 		}
 	}
-	if !search.allowed(&state) {
+	if !search.allowed(&state) || !search.buildable(&state) {
 		return searchState{}
 	}
 	return state
@@ -333,27 +374,27 @@ func (search *splitSearch) cost(state *searchState, buffer *searchBuffer) float6
 			}
 		}
 	}
-	shares := stepShares(&buffer.maps)
-	return (match+search.flicker*motion)/float64(3*imageSize*search.width) + search.scrollMiss(shares[0]) + search.scrollMiss(shares[1])
+	return (match+search.flicker*motion)/float64(3*imageSize*search.width) + search.motionWeight*search.motionMiss(&buffer.maps)
 }
 
-func (search *splitSearch) scrollMiss(share float64) float64 {
-	if search.scroll == 0 {
-		return 0
-	}
-	return math.Max(0, math.Abs(share-search.scroll)-scrollSlack)
+func (search *splitSearch) motionCost(state *searchState, buffer *searchBuffer) float64 {
+	search.fillMaps(state, buffer)
+	return search.motionMiss(&buffer.maps)
 }
 
-func stepShares(maps *[3][imageSize]int) [2]float64 {
-	var result [2]float64
-	for step := range result {
-		for line := range maps[step] {
-			if maps[step][line]%imageSize != maps[step+1][line]%imageSize {
-				result[step] += 1.0 / imageSize
+func (search *splitSearch) motionMiss(maps *[3][imageSize]int) float64 {
+	total := 0.0
+	for line, wanted := range search.wanted {
+		for frame := range maps {
+			down := wanted.down
+			if frame == len(maps)-1 {
+				down *= -2
 			}
+			moved := maps[frame][line]%imageSize - maps[(frame+1)%len(maps)][line]%imageSize
+			total += wanted.clarity * math.Abs(float64(moved)-down)
 		}
 	}
-	return result
+	return total / float64(len(maps)*imageSize)
 }
 
 func (search *splitSearch) plan(state searchState) *ysplitPlan {

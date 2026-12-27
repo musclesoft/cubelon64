@@ -12,7 +12,6 @@ const (
 	seamWeight      = 4.0
 	seamMargin      = 0.1
 	sharedFinalists = 4
-	tallSteps       = 64
 	flatPenalty     = 1
 )
 
@@ -360,115 +359,6 @@ func solveColumnCell(banned *[8][8]bool, choice *cellChoice, costs *tallCosts, s
 			choice.cost += groupCost
 		}
 	}
-}
-
-func refineTallPlan(truth *bandStudy, search *splitSearch, state searchState) searchState {
-	planOf := func(state searchState) *ysplitPlan {
-		plan := search.plan(state)
-		plan.Segment = truth.segment
-		return plan
-	}
-	score := func(state searchState, fixed *[2]tallColours) (float64, [2]tallColours) {
-		fit := fitTall(truth, planOf(state), fixed)
-		pictures, colours := fit.pictures, fit.colours
-		return splitScore(truth, pictures, planOf(state)), colours
-	}
-	bestScore, colours := score(state, nil)
-	seen := map[searchState]bool{state: true}
-	for step := 0; step < tallSteps; step++ {
-		var candidates []searchState
-		for _, candidate := range append(blockMoves(state), shorterMoves(state)...) {
-			if !seen[candidate] && search.allowed(&candidate) {
-				seen[candidate] = true
-				candidates = append(candidates, candidate)
-			}
-		}
-		values := make([]float64, len(candidates))
-		parallel(len(candidates), func(number int) {
-			values[number], _ = score(candidates[number], &colours)
-		})
-		best := -1
-		for number, value := range values {
-			if value < bestScore-1e-9 {
-				best, bestScore = number, value
-			}
-		}
-		if best < 0 {
-			break
-		}
-		value, refitted := score(candidates[best], nil)
-		if value >= bestScore-1e-9 {
-			break
-		}
-		state, bestScore, colours = candidates[best], value, refitted
-	}
-	return state
-}
-
-func blockMoves(state searchState) []searchState {
-	var result []searchState
-	for block := 1; block <= planBlocks/2; block++ {
-		for _, shift := range []int{-2, -1, 1, 2} {
-			target := block + shift
-			if block == planBlocks/2 || target <= 0 || target >= planBlocks/2 {
-				continue
-			}
-			candidate, moved, blocked := state, false, false
-			for frame := range candidate {
-				cuts := &candidate[frame].cuts
-				for _, pair := range [][2]int{{block, target}, {planBlocks - block, planBlocks - target}} {
-					if cuts[pair[0]] == 0 {
-						continue
-					}
-					blocked = blocked || state[frame].cuts[pair[1]] != 0
-					cuts[pair[1]], cuts[pair[0]], moved = cuts[pair[0]], 0, true
-				}
-			}
-			if moved && !blocked {
-				result = append(result, candidate)
-			}
-		}
-	}
-	return result
-}
-
-func shorterMoves(state searchState) []searchState {
-	var result []searchState
-	for block := 1; block < planBlocks; block++ {
-		groups := [][]int{{block}}
-		if twin := planBlocks - block; twin > block {
-			groups = append(groups, []int{block, twin})
-		}
-		for _, group := range groups {
-			for _, frames := range [][]int{{0}, {1}, {2}, {0, 1, 2}} {
-				for _, remove := range []bool{false, true} {
-					candidate, removed := state, [3]int8{}
-					for _, frame := range frames {
-						for _, row := range group {
-							length := candidate[frame].cuts[row]
-							shorter := length - 1
-							if remove || shorter < 2 {
-								shorter = 0
-							}
-							if length != 0 {
-								candidate[frame].cuts[row] = shorter
-								removed[frame] += length - shorter
-							}
-						}
-					}
-					if candidate == state {
-						continue
-					}
-					result = append(result, candidate)
-					for frame := range candidate {
-						candidate[frame].start += removed[frame] / 2
-					}
-					result = append(result, candidate)
-				}
-			}
-		}
-	}
-	return result
 }
 
 func (fitter *tallFitter) penalties() [8][8]float64 {

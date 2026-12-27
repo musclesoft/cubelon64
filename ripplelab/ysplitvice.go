@@ -338,10 +338,20 @@ func (scene *testScene) start(frame int) int {
 	return testTop + scene.plan.Layouts[frame].P
 }
 
+func (scene *testScene) topControl(frame int) int {
+	if scene.start(frame) == testTop {
+		return testControl | 7
+	}
+	return testControl | scene.start(frame)&7
+}
+
 func (scene *testScene) events(frame int) ([]testEvent, []int) {
 	var events []testEvent
 	add := func(line int, code string) {
 		events = append(events, testEvent{line, code})
+	}
+	if scene.start(frame) == testTop {
+		add(testTop-7, fmt.Sprintf(" lda #$%02X\n sta $D011", testControl|testTop&7))
 	}
 	prior := 0
 	for _, cut := range scene.plan.Layouts[frame].Cuts {
@@ -472,7 +482,7 @@ func (scene *testScene) spriteShapes(emit func(string, ...any), bank int) {
 func (scene *testScene) frameSource(emit func(string, ...any), bank, frame int) {
 	events, stripes := scene.events(frame)
 	emit("frame%d%d:\n:\n bit $D011\n bpl :-\n:\n bit $D011\n bmi :-", bank, frame)
-	emit("top%d%d:\n lda #$%02X\n sta $D011\n lda #$%02X\n sta $D018\n lda #$FF\n sta $D017\n sta $D015", bank, frame, testControl|scene.start(frame)&7, scene.screens[0]<<4|testMainBit)
+	emit("top%d%d:\n lda #$%02X\n sta $D011\n lda #$%02X\n sta $D018\n lda #$FF\n sta $D017\n sta $D015", bank, frame, scene.topControl(frame), scene.screens[0]<<4|testMainBit)
 	if frame == 0 {
 		emit(" lda #$%02X\n sta $DD00\n ldx rotation", []int{0x96, 0x94}[bank])
 		if scene.underlay.layout != nil && scene.underlay.layout.other != nil {

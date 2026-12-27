@@ -17,8 +17,11 @@ go run -C ripplelab . ysplitviewer  # unsplit, default and optimised splits with
 `banddemo` run compares emulated frames against the study pixel by pixel and reports the black gaps in frames.
 
 Environment knobs (study): `RIPPLE_RS_SEGMENT` (1-4), `RIPPLE_RS_BANDS` (8), `RIPPLE_RS_COLOURS` (2), `RIPPLE_RS_SPRITEROWS` (2),
-`RIPPLE_RS_PARITY` (1), `RIPPLE_RS_NOISE` (25), `RIPPLE_RS_STATS`, `RIPPLE_RS_EDGE` (50: jump penalty percent in dense blocks at the edge of a dense area). `RIPPLE_YSPLIT_SCROLL` sets the percentage of lines the seam search wants to differ (give or take 5) from frame 1 to 2 and from frame 2 to 3, by default the share of the ideal image that moves at least half a pixel up or down per frame; 0 restores the old final refinement, which ignores scrolling. `RIPPLE_YSPLIT_SEARCH=1` makes `ysplitstudy` search the seam
+`RIPPLE_RS_PARITY` (1), `RIPPLE_RS_NOISE` (25), `RIPPLE_RS_STATS`, `RIPPLE_RS_EDGE` (50: jump penalty percent in dense blocks at the edge of a dense area). `RIPPLE_YSPLIT_MOTION` (20) is the weight, in thousandths per pixel, the seam search puts on each line scrolling as far as the ideal
+image moves there, including the step across the bank switch. `RIPPLE_YSPLIT_SEARCH=1` makes `ysplitstudy` search the seam
 positions again and overwrite `ysplit_layouts.json`.
+If the strip at the top or bottom edge of a found layout scrolls on both steps inside a bank against the direction of the ideal image within
+24 lines of it, the search runs again with every line's direction taken from the 24 lines around it.
 `RIPPLE_YSPLIT_TUNED=1` makes `ysplittest` use the optimised splits.
 
 ## Files
