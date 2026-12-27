@@ -237,11 +237,11 @@ func (reuse *spriteReuse) table() []byte {
 	return append(table, 0)
 }
 
-func (scene *testScene) reuseSource(emit func(string, ...any), reuse *spriteReuse) {
+func (scene *testScene) reuseSource(emit func(string, ...any)) {
 	emit("rebuild:\n ldx #0\n stx REVBITS\n inx\nrbinit:\n txa\n lsr\n tay\n lda REVBITS,y\n ror\n sta REVBITS,x\n inx\n bne rbinit")
 	emit("rbpairs:\n lda REVBITS,x\n and #$AA\n lsr\n sta copytemp\n lda REVBITS,x\n and #$55\n asl\n ora copytemp\n sta REVPAIRS,x\n inx\n bne rbpairs")
 	emit(" jsr rbbank\n ldx #1")
-	emit("rbbank:\n lda bankhigh,x\n sta bankpage\n lda multiof,x\n sta multimask\n lda #<copytable\n sta table\n lda #>copytable\n sta table+1\n lda #0\n sta toblock\n sta tooffset\nrbnext:\n ldy #0\n lda (table),y\n beq rbdone\n cmp #$40\n bcs rbcopy\n sta copytemp\n asl\n adc copytemp\n adc tooffset\n ldx #1\n jmp rbmove\nrbdone:\n rts\nrbcopy:\n sta head\n and #$1F\n sta copytemp\n asl\n adc copytemp\n adc tooffset\n sta runend\n iny\n lda (table),y\n tax\n iny\n lda (table),y\n sta flags")
+	emit("rbbank:\n lda bankhigh,x\n sta bankpage\n ldy bankoffset,x\n lda CONSTANTS+19,y\n sta multimask\n lda #<copytable\n sta table\n lda #>copytable\n sta table+1\n lda #0\n sta toblock\n sta tooffset\nrbnext:\n ldy #0\n lda (table),y\n beq rbdone\n cmp #$40\n bcs rbcopy\n sta copytemp\n asl\n adc copytemp\n adc tooffset\n ldx #1\n jmp rbmove\nrbdone:\n rts\nrbcopy:\n sta head\n and #$1F\n sta copytemp\n asl\n adc copytemp\n adc tooffset\n sta runend\n iny\n lda (table),y\n tax\n iny\n lda (table),y\n sta flags")
 	emit(" and #$7F\n clc\n adc blocklow,x\n sec\n sbc tooffset\n sta from\n lda blockhigh,x\n sbc #0\n clc\n adc bankpage\n sta from+1\n ldx toblock\n lda blocklow,x\n sta to\n lda blockhigh,x\n clc\n adc bankpage\n sta to+1\n ldy tooffset\n lda flags\n bmi rbmirror\n lda head\n and #$20\n bne rbdown")
 	emit("rbup:\n lda (from),y\n sta (to),y\n iny\n lda (from),y\n sta (to),y\n iny\n lda (from),y\n sta (to),y\n iny\n cpy runend\n bne rbup\n jmp rbran")
 	emit("rbdown:\n lda (from),y\n sta (to),y\n iny\n lda (from),y\n sta (to),y\n iny\n lda (from),y\n sta (to),y\n iny\n lda from\n sec\n sbc #6\n sta from\n bcs :+\n dec from+1\n:\n cpy runend\n bne rbdown\n jmp rbran")
@@ -256,17 +256,6 @@ func (scene *testScene) reuseSource(emit func(string, ...any), reuse *spriteReus
 		high = append(high, fmt.Sprint(offset>>8))
 		bits = append(bits, fmt.Sprint(1<<(block/spritesDown)))
 	}
-	first, _ := scene.underlay.spriteModes(0)
-	second, _ := scene.underlay.spriteModes(1)
 	emit("blocklow: .byte %s\nblockhigh: .byte %s\ncolumnbit: .byte %s", strings.Join(low, ", "), strings.Join(high, ", "), strings.Join(bits, ", "))
-	emit("bankhigh: .byte $%02X, $%02X\nmultiof: .byte %d, %d\nrebuildend:", testBanks[0]>>8, testBanks[1]>>8, first, second)
-	emit("copytable:")
-	table := reuse.table()
-	for start := 0; start < len(table); start += 32 {
-		var values []int
-		for _, value := range table[start:min(start+32, len(table))] {
-			values = append(values, int(value))
-		}
-		emit(" .byte %s", joinNumbers(values))
-	}
+	emit("bankhigh: .byte $%02X, $%02X\nrebuildend:", testBanks[0]>>8, testBanks[1]>>8)
 }

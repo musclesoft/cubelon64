@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"hash/crc32"
 	"os"
 	"sort"
 	"strings"
@@ -19,6 +20,16 @@ const (
 	recordState   = 0x80
 	recordStripe  = 2
 	recordWrite   = 6
+
+	kernelBankSize   = 21
+	kernelColourRows = 8
+	kernelColours    = 0x3000
+	kernelConstants  = kernelSegment + 32
+	kernelCopy       = 0x2400
+	kernelIndex      = 0x2800
+	kernelPairs      = 0x3200
+	kernelRing       = kernelSegment + 80
+	kernelStartLine  = 16
 )
 
 type kernelRecord struct {
@@ -33,24 +44,26 @@ func runYSplitKernel() {
 	reuse := scene.reuseSprites()
 	memory := make([]byte, 0x10000)
 	scene.place(memory)
-	if err := os.WriteFile("build/ysplit_kernel.s", []byte(scene.kernelSource(reuse)), 0o644); err != nil {
+	if err := os.WriteFile("build/ysplit_kernel.s", []byte(scene.kernelSource()), 0o644); err != nil {
 		panic(err)
 	}
 	program, err := assemble("build/ysplit_kernel.s", map[string]int{})
 	if err != nil {
 		panic(err)
 	}
-	if len(program.code) > reuseBitsTable-codeOrigin {
+	if len(program.code) > kernelCopy-codeOrigin {
 		panic("code overlaps the tables")
 	}
 	copy(memory[codeOrigin:], program.code)
 	records := scene.placeTables(memory)
+	scene.placeConstants(memory, reuse)
 	path := fmt.Sprintf("build/ripple_split_segment%d_generic.prg", segment)
 	if err := os.WriteFile(path, append([]byte{0x01, 0x08}, memory[0x0801:]...), 0o644); err != nil {
 		panic(err)
 	}
 	fmt.Printf("segment %d: %d records, %d bytes of tables per segment, wrote %s\n", segment, records, records*5, path)
 	table := reuse.table()
+	fmt.Printf("code %d bytes, checksum %08X\n", len(program.code), crc32.ChecksumIEEE(program.code))
 	fmt.Printf("sprite rows: %d of %d stored per bank; copy routine %d bytes, copy table %d bytes (%d packed), %d cycles (%.1f frames)\n", reuse.stored, reuse.shown, program.symbols["rebuildend"]-program.symbols["rebuild"], len(table), len(lz4Compress(table)), scene.rebuildCycles(memory, program.symbols), float64(scene.rebuildCycles(memory, program.symbols))/cyclesPerFrame)
 	scene.verify(memory, program.symbols)
 }
@@ -208,12 +221,35 @@ func (scene *testScene) placeTables(memory []byte) int {
 	return total
 }
 
-func (scene *testScene) kernelSource(reuse *spriteReuse) string {
+func (scene *testScene) placeConstants(memory []byte, reuse *spriteReuse) {
+	for bank := 0; bank < 2; bank++ {
+		_, levels := scene.spriteColourRegisters(bank)
+		positions, high := scene.underlay.spritePositions(bank)
+		multi, expand := scene.underlay.spriteModes(bank)
+		values := append(append(append([]int(nil), levels...), positions[:]...), high, multi, expand)
+		for index, value := range values {
+			memory[kernelConstants+bank*kernelBankSize+index] = byte(value)
+		}
+		for cell := 0; cell < cellCount; cell++ {
+			memory[kernelPairs+bank*cellCount+cell] = byte(scene.stored.fore[bank][cell]*8 + scene.stored.back[bank][cell])
+		}
+	}
+	for index := 0; index < 16; index++ {
+		memory[kernelRing+index] = byte(bandPalette[index&7])
+	}
+	table := reuse.table()
+	if len(table) > kernelIndex-kernelCopy {
+		panic("copy table too large")
+	}
+	copy(memory[kernelCopy:], table)
+}
+
+func (scene *testScene) kernelSource() string {
 	var source strings.Builder
 	emit := func(format string, arguments ...any) {
 		fmt.Fprintf(&source, format+"\n", arguments...)
 	}
-	emit(".zeropage\nrotation: .res 1\nframenumber: .res 1\nbank: .res 1\nfrom: .res 2\nto: .res 2\ntoplus: .res 2\ntominus: .res 2\ntable: .res 2\ntoblock: .res 1\ntooffset: .res 1\nhead: .res 1\nflags: .res 1\nrunend: .res 1\nbankpage: .res 1\nmultimask: .res 1\ncopytemp: .res 1")
+	emit(".zeropage\nrotation: .res 1\nframenumber: .res 1\nbank: .res 1\nfrom: .res 2\nto: .res 2\ntoplus: .res 2\ntominus: .res 2\ntable: .res 2\ntoblock: .res 1\ntooffset: .res 1\nhead: .res 1\nflags: .res 1\nrunend: .res 1\nbankpage: .res 1\nmultimask: .res 1\ncopytemp: .res 1\ncolourjump: .res 2\ntablow: .res 1\ntabhigh: .res 1")
 	exports := []string{"rebuild", "rebuildend", "rebuilt", "start", "frameloop"}
 	for bank := 0; bank < 2; bank++ {
 		for frame := 0; frame < 3; frame++ {
@@ -221,35 +257,26 @@ func (scene *testScene) kernelSource(reuse *spriteReuse) string {
 		}
 	}
 	emit(".export %s", strings.Join(exports, ", "))
-	emit("KINDS = $%04X\nLINES = $%04X\nVALUE11 = $%04X\nVALUE17 = $%04X\nVALUE18 = $%04X\nSEGMENT = $%04X\nREVBITS = $%04X\nREVPAIRS = $%04X", kernelKinds, kernelLines, kernelD011, kernelD017, kernelD018, kernelSegment, reuseBitsTable, reusePairsTable)
+	emit("KINDS = $%04X\nLINES = $%04X\nVALUE11 = $%04X\nVALUE17 = $%04X\nVALUE18 = $%04X\nSEGMENT = $%04X\nREVBITS = $%04X\nREVPAIRS = $%04X\nCOLOURS = $%04X\nCONSTANTS = $%04X\ncopytable = $%04X\nINDEX = $%04X\nPAIRS = $%04X\nRING = $%04X", kernelKinds, kernelLines, kernelD011, kernelD017, kernelD018, kernelSegment, reuseBitsTable, reusePairsTable, kernelColours, kernelConstants, kernelCopy, kernelIndex, kernelPairs, kernelRing)
 	emit(".code\n.byte 0\n.word $080D\n.word 10\n.byte $9E, \"2064\", 0\n.word 0\n.res 3")
 	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #0\n sta $D011\n jsr rebuild\nrebuilt:\n lda #$7F\n sta $DC0D\n sta $DD0D\n lda $DC0D\n lda $DD0D")
 	emit(" lda #0\n sta $D020\n sta $D021\n sta $D015\n sta $D01D\n sta rotation\n sta framenumber\n lda #$96\n sta $DD00\n lda #$08\n sta $D016\n lda SEGMENT+9\n sta $D018\n lda #$%02X\n sta $D011", testControl|3)
-	scene.spriteShapes(emit, 0)
-	emit(" lda #$FF\n sta $D017\n sta $D01B\n jsr patchstripes")
-	for bank := 0; bank < 2; bank++ {
-		for part := 0; part < 3; part++ {
-			emit(" ldx #0\n jsr remap%d%d", bank, part)
-		}
+	emit(" ldy #0\n jsr bankshapes\n lda #$FF\n sta $D017\n sta $D01B\n jsr patchstripes\n jsr patchcolours\n jsr expandpairs\n jsr buildcolours")
+	for routine := 0; routine < 6; routine++ {
+		emit(" lda #0\n ldy #%d\n jsr colour", routine)
 	}
-	emit("frameloop:\n:\n bit $D011\n bpl :-\n:\n bit $D011\n bmi :-")
+	emit("frameloop:\n:\n lda $D012\n cmp #%d\n bne :-\n bit $D011\n bmi :-", kernelStartLine)
 	for _, label := range exports[5:] {
 		emit("%s:", label)
 	}
 	emit(" ldx framenumber\n lda frameof,x\n tay\n lda bankof,x\n sta bank")
 	emit(" lda SEGMENT+3,y\n sta $D011\n lda SEGMENT+9\n sta $D018\n lda #$FF\n sta $D017\n sta $D015")
-	emit(" cpy #0\n beq :+\n jmp @stripe\n:\n ldx bank\n lda ddvalue,x\n sta $DD00\n ldx rotation")
-	for bank := 0; bank < 2; bank++ {
-		emit(" lda bank\n cmp #%d\n bne @skip%d", bank, bank)
-		if scene.underlay.layout != nil && scene.underlay.layout.other != nil {
-			scene.spriteShapes(emit, bank)
-		}
-		registers, levels := scene.spriteColourRegisters(bank)
-		for index, register := range registers {
-			emit(" lda ring+%d,x\n sta $%04X", levels[index], register)
-		}
-		emit("@skip%d:", bank)
+	emit(" cpy #0\n beq :+\n jmp @stripe\n:\n ldx bank\n lda ddvalue,x\n sta $DD00\n ldy bankoffset,x")
+	for index := 0; index < 10; index++ {
+		register := 0xD025 + index
+		emit(" lda CONSTANTS+%d,y\n clc\n adc rotation\n tax\n lda RING,x\n sta $%04X", index, register)
 	}
+	emit(" jsr bankshapes")
 	emit("@stripe:\n ldx framenumber\n ldy frameof,x\n lda SEGMENT+6,y\n ldx bank\n beq @first\n tay\n jsr stripe10\n jmp @records\n@first:\n tay\n jsr stripe00")
 	emit("@records:\n ldx framenumber\n ldy frameof,x\n ldx SEGMENT,y")
 	emit("record:\n lda KINDS,x\n bpl notstate\n lda LINES,x\nwaitstate:\n cmp $D012\n bcs waitstate\nwritestate:")
@@ -258,14 +285,15 @@ func (scene *testScene) kernelSource(reuse *spriteReuse) string {
 	emit("notstate:\n cmp #%d\n bne notwrite\n lda LINES,x\n:\n cmp $D012\n bcs :-\n lda VALUE11,x\n ldy VALUE17,x\n sta $D000,y\n inx\n jmp record", recordWrite)
 	emit("notwrite:\n cmp #%d\n bne stripe\n jmp frameend", recordEnd)
 	emit("stripe:\n sec\n sbc #%d\n ldy bank\n beq @table\n clc\n adc #%d\n@table:\n tay\n lda stripelow,y\n sta @call+1\n lda stripehigh,y\n sta @call+2\n lda LINES,x\n:\n cmp $D012\n bcs :-\n ldy VALUE11,x\n@call:\n jsr $FFFF\n inx\n jmp record", recordStripe, spritesDown-1)
-	emit("frameend:\n ldx framenumber\n lda remaplow,x\n sta @jump+1\n lda remaphigh,x\n sta @jump+2\n lda rotation\n clc\n adc bank\n and #7\n tax")
-	emit("@jump:\n jsr $FFFF\n inc framenumber\n lda framenumber\n cmp #%d\n bne @next\n lda #0\n sta framenumber\n lda rotation\n clc\n adc #1\n and #7\n sta rotation\n@next:\n jmp frameloop", kernelFrames)
-	var remapLow, remapHigh []string
-	for frame := 0; frame < kernelFrames; frame++ {
-		remapLow = append(remapLow, fmt.Sprintf("<remap%d%d", 1-frame/3, frame%3))
-		remapHigh = append(remapHigh, fmt.Sprintf(">remap%d%d", 1-frame/3, frame%3))
+	emit("frameend:\n ldx framenumber\n ldy colourof,x\n lda rotation\n clc\n adc bank\n and #7\n jsr colour")
+	emit(" inc framenumber\n lda framenumber\n cmp #%d\n bne @next\n lda #0\n sta framenumber\n lda rotation\n clc\n adc #1\n and #7\n sta rotation\n@next:\n jmp frameloop", kernelFrames)
+	emit("colourof: .byte 3, 4, 5, 0, 1, 2\nbankoffset: .byte 0, %d", kernelBankSize)
+	emit("bankshapes:")
+	for column := 0; column < 8; column++ {
+		emit(" lda CONSTANTS+%d,y\n sta $%04X", 10+column, 0xD000+2*column)
 	}
-	emit("remaplow: .byte %s\nremaphigh: .byte %s", strings.Join(remapLow, ", "), strings.Join(remapHigh, ", "))
+	emit(" lda CONSTANTS+18,y\n sta $D010\n lda CONSTANTS+19,y\n sta $D01C\n lda CONSTANTS+20,y\n sta $D01D\n rts")
+	colourSource(emit)
 	for bank := 0; bank < 2; bank++ {
 		for stripe := 0; stripe < spritesDown; stripe++ {
 			emit("stripe%d%d:", bank, stripe)
@@ -303,7 +331,42 @@ func (scene *testScene) kernelSource(reuse *spriteReuse) string {
 	}
 	emit("stripelow: .byte %s\nstripehigh: .byte %s", strings.Join(low, ", "), strings.Join(high, ", "))
 	emit("frameof: .byte 0, 1, 2, 0, 1, 2\nbankof: .byte 0, 0, 0, 1, 1, 1\nddvalue: .byte $96, $94")
-	scene.remapSource(emit)
-	scene.reuseSource(emit, reuse)
+	scene.reuseSource(emit)
 	return source.String()
+}
+
+func colourSource(emit func(string, ...any)) {
+	const cell, prefix, operand = 12, 4, 4
+	emit("colour:\n tax\n lda colourlow,y\n sta colourjump\n sta @call+1\n lda colourhigh,y\n sta colourjump+1\n sta @call+2")
+	emit(" txa\n lsr\n lsr\n clc\n adc #>COLOURS\n sta tabhigh\n txa\n and #3\n lsr\n ror\n ror\n and #$C0\n sta tablow")
+	for row := 0; row < kernelColourRows; row++ {
+		emit(" ldy #%d\n lda tablow\n sta (colourjump),y\n iny\n lda tabhigh\n sta (colourjump),y", prefix+row*cell+operand)
+	}
+	emit("@call:\n jsr $FFFF\n rts")
+	var patches strings.Builder
+	var low, high []string
+	for bank := 0; bank < 2; bank++ {
+		for third := 0; third < 3; third++ {
+			name := fmt.Sprintf("colour%d%d", bank, third)
+			low = append(low, "<"+name)
+			high = append(high, ">"+name)
+			emit("%s:\n dec $01\n ldx #23\n%scell:", name, name)
+			for row := 0; row < kernelColourRows; row++ {
+				line := third*kernelColourRows + row
+				emit(" ldy INDEX+%d,x\n lda COLOURS,y", bank*0x400+line*40)
+				for screen := 0; screen < 2; screen++ {
+					offset := line*40 + 8
+					label := fmt.Sprintf("%ss%d%d", name, row, screen)
+					emit("%s:\n sta a:$%04X,x", label, offset&255)
+					fmt.Fprintf(&patches, " lda SEGMENT+%d\n clc\n adc #%d\n sta %s+2\n", 10+bank*spritesDown+screen, offset>>8, label)
+				}
+			}
+			emit(" dex\n bpl %scell\n inc $01\n rts", name)
+		}
+	}
+	emit("colourlow: .byte %s\ncolourhigh: .byte %s", strings.Join(low, ", "), strings.Join(high, ", "))
+	emit("patchcolours:\n%s rts", patches.String())
+	emit("expandpairs:\n lda #<PAIRS\n sta from\n lda #>PAIRS\n sta from+1\n lda #<INDEX\n sta to\n lda #>INDEX\n sta to+1\n jsr @bank\n lda #<(INDEX+$400)\n sta to\n lda #>(INDEX+$400)\n sta to+1")
+	emit("@bank:\n ldx #24\n@row:\n ldy #23\n@cell:\n lda (from),y\n sta (to),y\n dey\n bpl @cell\n lda from\n clc\n adc #24\n sta from\n bcc :+\n inc from+1\n:\n lda to\n clc\n adc #40\n sta to\n bcc :+\n inc to+1\n:\n dex\n bne @row\n rts")
+	emit("buildcolours:\n lda #<COLOURS\n sta to\n lda #>COLOURS\n sta to+1\n lda #0\n sta copytemp\n@rotation:\n ldy #0\n@entry:\n tya\n lsr\n lsr\n lsr\n clc\n adc copytemp\n tax\n lda RING,x\n asl\n asl\n asl\n asl\n sta tablow\n tya\n and #7\n clc\n adc copytemp\n tax\n lda RING,x\n ora tablow\n sta (to),y\n iny\n cpy #64\n bne @entry\n lda to\n clc\n adc #64\n sta to\n bcc :+\n inc to+1\n:\n inc copytemp\n lda copytemp\n cmp #8\n bne @rotation\n rts")
 }
