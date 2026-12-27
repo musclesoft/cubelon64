@@ -81,6 +81,29 @@ func (study *bandStudy) reflect(underlay *spriteUnderlay, bank int) {
 	}
 }
 
+func (study *bandStudy) mirrorUpperRows(underlay *spriteUnderlay, bank int) {
+	const area = imageSize * imageSize
+	for sprite := 0; sprite < 8; sprite++ {
+		shape := underlay.spriteShape(bank, sprite)
+		codes, twins := underlay.spriteCodes(bank, sprite), underlay.spriteCodes(bank, underlay.mirrorPartner(sprite))
+		for y := 0; y < imageSize; y++ {
+			for x := max(shape.x, imageSize/2); x < shape.x+shape.width(); x++ {
+				codes[area+y*imageSize+x] = twins[area+y*imageSize+imageSize-1-x]
+			}
+		}
+	}
+	for y := 0; y < imageSize; y++ {
+		for x := imageSize / 2; x < imageSize; x++ {
+			index := area + y*imageSize + x
+			if x < (stripColumn+1)*8 {
+				study.chooseBit(underlay, bank, index)
+			} else {
+				study.bits[bank][index] = study.bits[bank][index-x+imageSize-1-x]
+			}
+		}
+	}
+}
+
 func (study *bandStudy) chooseBit(underlay *spriteUnderlay, bank, index int) {
 	cell := cellOf(index)
 	fore := study.fore[bank][cell]

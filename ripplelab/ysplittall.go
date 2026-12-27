@@ -133,6 +133,11 @@ func fitChosen(truth *bandStudy, plan *ysplitPlan, weight float64, choose func(f
 	}
 	orderUpperRows(&full, underlay, maps)
 	orderSeamSprites(&full, underlay, maps)
+	if stored.leftRightFolded() {
+		for bank := 0; bank < 2; bank++ {
+			full.mirrorUpperRows(underlay, bank)
+		}
+	}
 	var result splitLevels
 	for bank := range result {
 		for frame := range result[bank] {

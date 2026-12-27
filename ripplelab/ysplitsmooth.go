@@ -429,6 +429,16 @@ func (study *bandStudy) linkedPixels(pixel int) ([]int, bool) {
 	const area = imageSize * imageSize
 	x, row := pixel%imageSize, pixel/imageSize/8
 	if pixel >= area {
+		const kept = (stripColumn + 1) * 8
+		if !study.leftRightFolded() {
+			return []int{pixel}, true
+		}
+		if x >= kept {
+			return nil, false
+		}
+		if mirrored := imageSize - 1 - x; mirrored >= kept {
+			return []int{pixel, pixel - x + mirrored}, true
+		}
 		return []int{pixel}, true
 	}
 	if row >= study.keptRows() || study.leftRightFolded() && x >= study.keptColumns(row)*8 {
