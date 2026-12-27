@@ -9,6 +9,7 @@ go run -C ripplelab . bandprg       # one segment looping: build/ripple_bands_se
 go run -C ripplelab . ripplebands   # the study alone: build/bands_sprites_segmentN.png (ideal, actual, bitmap)
 go run -C ripplelab . ysplitstudy   # unsplit, 1-bitmap and 2-bitmap splits side by side: build/split_second_segmentN.gif
 go run -C ripplelab . ysplittest    # a split segment as a PRG, checked on the C64 model
+go run -C ripplelab . ysplitkernel # the same split run by one table-driven display routine (colour update still per segment)
 go run -C ripplelab . ysplitlayout # exact sprite layout search (RIPPLE_RS_SEGMENT); RIPPLE_YSPLIT_PICK=n scores a candidate; RIPPLE_YSPLIT_SAVE=1 keeps the best of all segments: build/split_layouts.html and build/ysplit_tuned.json
 go run -C ripplelab . ysplitviewer  # unsplit, default and optimised splits with frame stepping: build/split_viewer.html
 ```

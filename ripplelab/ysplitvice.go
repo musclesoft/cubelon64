@@ -35,8 +35,9 @@ type sharedBlock struct {
 }
 
 type testEvent struct {
-	line int
-	code string
+	line            int
+	code            string
+	register, value int
 }
 
 type testScene struct {
@@ -350,16 +351,19 @@ func (scene *testScene) topControl(frame int) int {
 
 func (scene *testScene) events(frame int) ([]testEvent, []int) {
 	var events []testEvent
-	add := func(line int, code string) {
-		events = append(events, testEvent{line, code})
+	add := func(line int, code string, register, value int) {
+		events = append(events, testEvent{line, code, register, value})
+	}
+	control := func(line, value int) {
+		add(line, fmt.Sprintf(" lda #$%02X\n sta $D011", value), 0xD011, value)
 	}
 	if scene.start(frame) == testTop {
-		add(testTop-7, fmt.Sprintf(" lda #$%02X\n sta $D011", testControl|testTop&7))
+		control(testTop-7, testControl|testTop&7)
 	}
 	prior := 0
 	for _, cut := range scene.plan.Layouts[frame].Cuts {
 		restart := scene.start(frame) + cut.Row*8 + prior + cut.D
-		add(restart-1, fmt.Sprintf(" lda #$%02X\n sta $D011", testControl|restart&7))
+		control(restart-1, testControl|restart&7)
 		prior += cut.D
 	}
 	line, single := scene.start(frame), false
@@ -369,10 +373,10 @@ func (scene *testScene) events(frame int) ([]testEvent, []int) {
 			stripes = append(stripes, line-1)
 		}
 		if height == 1 && !single {
-			add(line-1, " lda #0\n sta $D017")
+			add(line-1, " lda #0\n sta $D017", 0xD017, 0)
 		}
 		if height == 2 && single {
-			add(line-1, " nop\n nop\n lda #$FF\n sta $D017")
+			add(line-1, " nop\n nop\n lda #$FF\n sta $D017", 0xD017, 0xFF)
 		}
 		single = height == 1
 		line += height
@@ -516,16 +520,16 @@ func (scene *testScene) frameSource(emit func(string, ...any), bank, frame int) 
 			line++
 		}
 		mark(line)
-		events = append(events, testEvent{line, scene.spriteSetup(bank, frame, sprite, stripes[sprite])})
+		events = append(events, testEvent{line: line, code: scene.spriteSetup(bank, frame, sprite, stripes[sprite])})
 	}
 	for line, value := range writes {
 		if !synced[line] {
-			events = append(events, testEvent{line, fmt.Sprintf(" lda #$%02X\n sta $D018", value)})
+			events = append(events, testEvent{line: line, code: fmt.Sprintf(" lda #$%02X\n sta $D018", value)})
 		}
 	}
 	for line := range synced {
 		if synced[line] && !slices.ContainsFunc(events, func(event testEvent) bool { return event.line == line }) {
-			events = append(events, testEvent{line, ""})
+			events = append(events, testEvent{line: line})
 		}
 	}
 	sort.SliceStable(events, func(first, second int) bool { return events[first].line < events[second].line })

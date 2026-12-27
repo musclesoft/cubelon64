@@ -16,6 +16,8 @@ func main() {
 		runBandPRG()
 	case "ripplebands":
 		runBandStudy()
+	case "ysplitkernel":
+		runYSplitKernel()
 	case "ysplitlayout":
 		runYSplitLayout()
 	case "ysplitstudy":
@@ -30,6 +32,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: go run -C ripplelab . banddemo|bandprg|ripplebands|ysplitlayout|ysplitstudy|ysplittest|ysplitviewer")
+	fmt.Fprintln(os.Stderr, "usage: go run -C ripplelab . banddemo|bandprg|ripplebands|ysplitkernel|ysplitlayout|ysplitstudy|ysplittest|ysplitviewer")
 	os.Exit(1)
 }
