@@ -23,6 +23,8 @@ positions again and overwrite `ysplit_layouts.json`.
 If the strip at the top or bottom edge of a found layout scrolls on both steps inside a bank against the direction of the ideal image within
 24 lines of it, the search runs again with every line's direction taken from the 24 lines around it.
 A found seam of 4 or 5 lines is then split over two neighbouring character rows.
+In the optimised splits all three frames of a bank show the same sprite data (`RIPPLE_YSPLIT_SPRITESET=0` allows
+differences between the frames).
 `RIPPLE_YSPLIT_TUNED=1` makes `ysplittest` use the optimised splits.
 
 ## Files

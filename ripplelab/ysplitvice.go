@@ -23,9 +23,10 @@ const (
 var testBanks = [2]int{bandBankA, bandBankB}
 
 type spriteUse struct {
-	codes                 [blockPixels]int8
-	column, frame, sprite int
-	shown                 [blockPixels]bool
+	codes          [blockPixels]int8
+	column, sprite int
+	frames         []int
+	shown          [blockPixels]bool
 }
 
 type sharedBlock struct {
@@ -106,14 +107,16 @@ func newTestScene(segment int) *testScene {
 	}
 	scene.allocate()
 	for bank := 0; bank < 2; bank++ {
-		for index, block := range mergeBlocks(scene.spriteUses(bank)) {
+		for index, block := range mergeBlocks(joinFrames(scene.spriteUses(bank))) {
 			data := make([]byte, 64)
 			for pixel, code := range block.codes {
 				data[pixel/4] |= byte(max(code, 0)) << (6 - 2*(pixel%4))
 			}
 			scene.data[bank] = append(scene.data[bank], data)
 			for _, use := range block.uses {
-				scene.blocks[bank][use.frame][use.sprite][use.column] = scene.blockOffset(index) / 64
+				for _, frame := range use.frames {
+					scene.blocks[bank][frame][use.sprite][use.column] = scene.blockOffset(index) / 64
+				}
 			}
 		}
 	}
@@ -175,7 +178,7 @@ func (scene *testScene) spriteUses(bank int) []*spriteUse {
 		for sprite := 0; sprite < spritesDown; sprite++ {
 			first := len(uses)
 			for column := 0; column < 8; column++ {
-				uses = append(uses, &spriteUse{column: column, frame: frame, sprite: sprite})
+				uses = append(uses, &spriteUse{column: column, frames: []int{frame}, sprite: sprite})
 			}
 			for row := 0; row < spriteDataRows; row++ {
 				index, height, quad := sprite*spriteDataRows+row, 2, -1

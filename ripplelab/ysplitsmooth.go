@@ -38,6 +38,7 @@ type smoother struct {
 	jump       float64
 	jumpShares []float64
 	levels     [6][]int
+	links      [2]*spriteLinks
 	pattern    float64
 	rotation   float64
 	rows       [][]int
@@ -95,6 +96,11 @@ func smoothPixels(truth *bandStudy, plan *ysplitPlan, fit tallFit) tallFit {
 		}
 	}
 	stored := fit.stored
+	if studySetting("RIPPLE_YSPLIT_SPRITESET", 1) == 1 {
+		for bank := range state.links {
+			state.links[bank] = newSpriteLinks(stored, plan, maps, fit.underlay, bank)
+		}
+	}
 	var shown [2 * area][]smoothPixel
 	for frame, rows := range maps {
 		for line, row := range rows {
@@ -269,77 +275,104 @@ func (state *smoother) recolour(stored *bandStudy, variables []*smoothVariable, 
 }
 
 func (state *smoother) repaint(stored *bandStudy, underlay *spriteUnderlay, variables []*smoothVariable, choose func(*smoothVariable, bool) (float64, bool)) {
-	var members [layoutCells][]*smoothVariable
+	var members [2][layoutCells][]*smoothVariable
+	var linked [2][]*smoothVariable
 	var phases [4][]int
+	var listed [layoutCells]bool
 	for _, variable := range variables {
 		cell := cellOf(variable.pixel)
-		if members[cell] == nil {
+		if !listed[cell] {
 			phase := cell%bandCells%2 + 2*(cell/bandCells%2)
-			phases[phase] = append(phases[phase], cell)
+			phases[phase], listed[cell] = append(phases[phase], cell), true
 		}
-		members[cell] = append(members[cell], variable)
-	}
-	retry := func(cell int) {
-		for bank := 0; bank < 2; bank++ {
-			groups := underlay.spriteGroups(bank, members[cell])
-			for _, group := range groups {
-				var bits []bool
-				for _, variable := range group.pixels {
-					bits = append(bits, stored.bits[0][variable.pixel], stored.bits[1][variable.pixel])
+		for bank := range members {
+			if links := state.links[bank]; links != nil {
+				if _, _, joined := links.root(variable.pixel); joined {
+					linked[bank] = append(linked[bank], variable)
+					continue
 				}
-				sprites := []int{group.sprite}
-				if hires := underlay.stackedOn(bank, group.sprite); hires >= 0 {
-					sprites = append(sprites, hires)
-				}
-				targets := func(sprite, source int) []uint8 {
-					return underlay.spriteCodes(bank, underlay.covering(bank, sprite, source))
-				}
-				current := func() []uint8 {
-					var result []uint8
-					for _, sprite := range sprites {
-						for _, variable := range group.pixels {
-							result = append(result, targets(sprite, variable.sources[0])[variable.sources[0]])
-						}
-					}
-					return result
-				}
-				apply := func(codes []uint8, bits []bool, optimise bool) float64 {
-					total := 0.0
-					for number, variable := range group.pixels {
-						for _, source := range variable.sources {
-							for layer, sprite := range sprites {
-								targets(sprite, source)[source] = codes[layer*len(group.pixels)+number]
-							}
-							for side := range stored.bits {
-								stored.bits[side][source] = bits[2*number+side]
-							}
-						}
-						change, _ := choose(variable, optimise)
-						total += change
-					}
-					return total
-				}
-				original := current()
-				best, bestBits, bestChange := original, bits, -1e-6
-				for _, codes := range underlay.codeChoices(bank, group, sprites) {
-					if slices.Equal(codes, original) {
-						continue
-					}
-					if change := apply(codes, bits, true); change < bestChange {
-						var found []bool
-						for _, variable := range group.pixels {
-							found = append(found, stored.bits[0][variable.pixel], stored.bits[1][variable.pixel])
-						}
-						best, bestBits, bestChange = codes, found, change
-					}
-					apply(original, bits, false)
-				}
-				apply(best, bestBits, false)
 			}
+			members[bank][cell] = append(members[bank][cell], variable)
+		}
+	}
+	optimiseGroups := func(bank int, groups []*spriteGroup, shared bool) {
+		for _, group := range groups {
+			var bits []bool
+			for _, variable := range group.pixels {
+				bits = append(bits, stored.bits[0][variable.pixel], stored.bits[1][variable.pixel])
+			}
+			sprites := []int{group.sprite}
+			if hires := underlay.stackedOn(bank, group.sprite); hires >= 0 {
+				sprites = append(sprites, hires)
+			}
+			targets := func(sprite, source int) []uint8 {
+				return underlay.spriteCodes(bank, underlay.covering(bank, sprite, source))
+			}
+			current := func() []uint8 {
+				var result []uint8
+				for _, sprite := range sprites {
+					for _, variable := range group.pixels {
+						result = append(result, targets(sprite, variable.sources[0])[variable.sources[0]])
+					}
+				}
+				return result
+			}
+			apply := func(codes []uint8, bits []bool, optimise bool) float64 {
+				total := 0.0
+				for number, variable := range group.pixels {
+					for _, source := range variable.sources {
+						for layer, sprite := range sprites {
+							targets(sprite, source)[source] = codes[layer*len(group.pixels)+number]
+						}
+						for side := range stored.bits {
+							stored.bits[side][source] = bits[2*number+side]
+						}
+					}
+					change, _ := choose(variable, optimise)
+					total += change
+				}
+				return total
+			}
+			original := current()
+			best, bestBits, bestChange := original, bits, -1e-6
+			if shared && !slices.ContainsFunc(underlay.codeChoices(bank, group, sprites), func(codes []uint8) bool { return slices.Equal(codes, original) }) {
+				bestChange = math.Inf(1)
+			}
+			for _, codes := range underlay.codeChoices(bank, group, sprites) {
+				if slices.Equal(codes, original) {
+					continue
+				}
+				if change := apply(codes, bits, true); change < bestChange {
+					var found []bool
+					for _, variable := range group.pixels {
+						found = append(found, stored.bits[0][variable.pixel], stored.bits[1][variable.pixel])
+					}
+					best, bestBits, bestChange = codes, found, change
+				}
+				apply(original, bits, false)
+			}
+			apply(best, bestBits, false)
 		}
 	}
 	for _, cells := range phases {
-		parallel(len(cells), func(number int) { retry(cells[number]) })
+		parallel(len(cells), func(number int) {
+			for bank := range members {
+				optimiseGroups(bank, underlay.spriteGroups(bank, members[bank][cells[number]]), false)
+			}
+		})
+	}
+	for bank := range linked {
+		if state.links[bank] == nil {
+			continue
+		}
+		var columns [bandCells][]*spriteGroup
+		for _, group := range underlay.linkedGroups(bank, linked[bank], state.links[bank]) {
+			columns[group.corner/8] = append(columns[group.corner/8], group)
+		}
+		for parity := 0; parity < 2; parity++ {
+			parity := parity
+			parallel(bandCells/2, func(number int) { optimiseGroups(bank, columns[2*number+parity], true) })
+		}
 	}
 }
 
@@ -407,7 +440,11 @@ func (underlay *spriteUnderlay) codeChoices(bank int, group *spriteGroup, sprite
 			for number, variable := range group.pixels {
 				codes[number] = uint8(code)
 				if len(sprites) > 1 {
-					half := (variable.pixel%imageSize - group.corner%imageSize) / (shape.pixelWidth() / 2)
+					x := variable.pixel % imageSize
+					if x < shape.x || x >= shape.x+shape.width() {
+						x = imageSize - 1 - x
+					}
+					half := (x - shape.x) % shape.pixelWidth() / (shape.pixelWidth() / 2)
 					codes[len(group.pixels)+number] = uint8(mask >> half & 1)
 				}
 			}
