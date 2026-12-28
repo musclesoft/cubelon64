@@ -22,6 +22,7 @@ const (
 	recordWrite   = 6
 
 	kernelBankSize   = 21
+	kernelColourCode = 0x0200
 	kernelColourRows = 8
 	kernelColours    = 0x3000
 	kernelConstants  = kernelSegment + 32
@@ -249,7 +250,7 @@ func (scene *testScene) kernelSource() string {
 	emit := func(format string, arguments ...any) {
 		fmt.Fprintf(&source, format+"\n", arguments...)
 	}
-	emit(".zeropage\nrotation: .res 1\nframenumber: .res 1\nbank: .res 1\nfrom: .res 2\nto: .res 2\ntoplus: .res 2\ntominus: .res 2\ntable: .res 2\ntoblock: .res 1\ntooffset: .res 1\nhead: .res 1\nflags: .res 1\nrunend: .res 1\nbankpage: .res 1\nmultimask: .res 1\ncopytemp: .res 1\ncolourjump: .res 2\ntablow: .res 1\ntabhigh: .res 1")
+	emit(".zeropage\nrotation: .res 1\nframenumber: .res 1\nbank: .res 1\nfrom: .res 2\nto: .res 2\ntoplus: .res 2\ntominus: .res 2\ntable: .res 2\ntoblock: .res 1\ntooffset: .res 1\nhead: .res 1\nflags: .res 1\nrunend: .res 1\nbankpage: .res 1\nmultimask: .res 1\ncopytemp: .res 1\ncolourjump: .res 2\ntablow: .res 1\ntabhigh: .res 1\nlinepos: .res 2")
 	exports := []string{"rebuild", "rebuildend", "rebuilt", "start", "frameloop"}
 	for bank := 0; bank < 2; bank++ {
 		for frame := 0; frame < 3; frame++ {
@@ -261,7 +262,7 @@ func (scene *testScene) kernelSource() string {
 	emit(".code\n.byte 0\n.word $080D\n.word 10\n.byte $9E, \"2064\", 0\n.word 0\n.res 3")
 	emit("start:\n sei\n cld\n ldx #$FF\n txs\n lda #$35\n sta $01\n lda #0\n sta $D011\n jsr rebuild\nrebuilt:\n lda #$7F\n sta $DC0D\n sta $DD0D\n lda $DC0D\n lda $DD0D")
 	emit(" lda #0\n sta $D020\n sta $D021\n sta $D015\n sta $D01D\n sta rotation\n sta framenumber\n lda #$96\n sta $DD00\n lda #$08\n sta $D016\n lda SEGMENT+9\n sta $D018\n lda #$%02X\n sta $D011", testControl|3)
-	emit(" ldy #0\n jsr bankshapes\n lda #$FF\n sta $D017\n sta $D01B\n jsr patchstripes\n jsr patchcolours\n jsr expandpairs\n jsr buildcolours")
+	emit(" ldy #0\n jsr bankshapes\n lda #$FF\n sta $D017\n sta $D01B\n jsr patchstripes\n jsr generatecolours\n jsr expandpairs\n jsr buildcolours")
 	for routine := 0; routine < 6; routine++ {
 		emit(" lda #0\n ldy #%d\n jsr colour", routine)
 	}
@@ -301,7 +302,7 @@ func (scene *testScene) kernelSource() string {
 				emit(" dec $01")
 			}
 			for column := 0; column < 8; column++ {
-				emit(" lda #%d\npointer%d%d%d:\n sta $%04X", bandSpriteBlock(column, stripe), bank, stripe, column, 0x3F8+column)
+				emit(" lda #%d\n sta a:$%04X", bandSpriteBlock(column, stripe), 0x3F8+column)
 			}
 			if bank == 1 {
 				emit(" inc $01")
@@ -312,16 +313,7 @@ func (scene *testScene) kernelSource() string {
 			emit(" rts")
 		}
 	}
-	emit("patchstripes:")
-	for bank := 0; bank < 2; bank++ {
-		for stripe := 0; stripe < spritesDown; stripe++ {
-			emit(" lda SEGMENT+%d\n clc\n adc #3", 10+bank*spritesDown+stripe)
-			for column := 0; column < 8; column++ {
-				emit(" sta pointer%d%d%d+2", bank, stripe, column)
-			}
-		}
-	}
-	emit(" rts")
+	patchStripesSource(emit)
 	var low, high []string
 	for bank := 0; bank < 2; bank++ {
 		for stripe := 1; stripe < spritesDown; stripe++ {
@@ -343,30 +335,51 @@ func colourSource(emit func(string, ...any)) {
 		emit(" ldy #%d\n lda tablow\n sta (colourjump),y\n iny\n lda tabhigh\n sta (colourjump),y", prefix+row*cell+operand)
 	}
 	emit("@call:\n jsr $FFFF\n rts")
-	var patches strings.Builder
-	var low, high []string
-	for bank := 0; bank < 2; bank++ {
-		for third := 0; third < 3; third++ {
-			name := fmt.Sprintf("colour%d%d", bank, third)
-			low = append(low, "<"+name)
-			high = append(high, ">"+name)
-			emit("%s:\n dec $01\n ldx #23\n%scell:", name, name)
-			for row := 0; row < kernelColourRows; row++ {
-				line := third*kernelColourRows + row
-				emit(" ldy INDEX+%d,x\n lda COLOURS,y", bank*0x400+line*40)
-				for screen := 0; screen < 2; screen++ {
-					offset := line*40 + 8
-					label := fmt.Sprintf("%ss%d%d", name, row, screen)
-					emit("%s:\n sta a:$%04X,x", label, offset&255)
-					fmt.Fprintf(&patches, " lda SEGMENT+%d\n clc\n adc #%d\n sta %s+2\n", 10+bank*spritesDown+screen, offset>>8, label)
-				}
-			}
-			emit(" dex\n bpl %scell\n inc $01\n rts", name)
-		}
-	}
-	emit("colourlow: .byte %s\ncolourhigh: .byte %s", strings.Join(low, ", "), strings.Join(high, ", "))
-	emit("patchcolours:\n%s rts", patches.String())
+	colourGeneratorSource(emit)
 	emit("expandpairs:\n lda #<PAIRS\n sta from\n lda #>PAIRS\n sta from+1\n lda #<INDEX\n sta to\n lda #>INDEX\n sta to+1\n jsr @bank\n lda #<(INDEX+$400)\n sta to\n lda #>(INDEX+$400)\n sta to+1")
 	emit("@bank:\n ldx #24\n@row:\n ldy #23\n@cell:\n lda (from),y\n sta (to),y\n dey\n bpl @cell\n lda from\n clc\n adc #24\n sta from\n bcc :+\n inc from+1\n:\n lda to\n clc\n adc #40\n sta to\n bcc :+\n inc to+1\n:\n dex\n bne @row\n rts")
 	emit("buildcolours:\n lda #<COLOURS\n sta to\n lda #>COLOURS\n sta to+1\n lda #0\n sta copytemp\n@rotation:\n ldy #0\n@entry:\n tya\n lsr\n lsr\n lsr\n clc\n adc copytemp\n tax\n lda RING,x\n asl\n asl\n asl\n asl\n sta tablow\n tya\n and #7\n clc\n adc copytemp\n tax\n lda RING,x\n ora tablow\n sta (to),y\n iny\n cpy #64\n bne @entry\n lda to\n clc\n adc #64\n sta to\n bcc :+\n inc to+1\n:\n inc copytemp\n lda copytemp\n cmp #8\n bne @rotation\n rts")
+}
+
+func colourGeneratorSource(emit func(string, ...any)) {
+	const length = 106
+	emit("generatecolours:\n lda #<%d\n sta to\n lda #>%d\n sta to+1\n ldx #0\n@routine:\n stx head\n lda bankscreens,x\n sta flags\n lda indexpages,x\n sta bankpage\n lda firstlow,x\n sta linepos\n lda firsthigh,x\n sta linepos+1\n lda #%d\n sta runend\n ldy #0", kernelColourCode, kernelColourCode, kernelColourRows)
+	emit(" lda #$C6\n jsr put\n lda #$01\n jsr put\n lda #$A2\n jsr put\n lda #23\n jsr put")
+	emit("@row:\n lda #$BC\n jsr put\n lda linepos\n jsr put\n lda linepos+1\n clc\n adc bankpage\n jsr put\n lda #$B9\n jsr put\n lda #0\n jsr put\n lda #>COLOURS\n jsr put")
+	emit(" ldx flags\n jsr putstore\n inx\n jsr putstore\n lda linepos\n clc\n adc #40\n sta linepos\n bcc :+\n inc linepos+1\n:\n dec runend\n beq :+\n jmp @row\n:")
+	for _, code := range []int{0xCA, 0x10, 0x9D, 0xE6, 0x01, 0x60} {
+		emit(" lda #$%02X\n jsr put", code)
+	}
+	emit(" lda to\n clc\n adc #%d\n sta to\n bcc :+\n inc to+1\n:\n ldx head\n inx\n cpx #6\n beq :+\n jmp @routine\n:\n rts", length)
+	emit("putstore:\n lda #$9D\n jsr put\n lda linepos\n clc\n adc #8\n jsr put\n lda linepos+1\n adc #0\n clc\n adc SEGMENT+10,x\nput:\n sta (to),y\n iny\n rts")
+	var low, high, screens, pages, firstLow, firstHigh []string
+	for bank := 0; bank < 2; bank++ {
+		for third := 0; third < 3; third++ {
+			address := kernelColourCode + length*len(low)
+			low = append(low, fmt.Sprint(address&255))
+			high = append(high, fmt.Sprint(address>>8))
+			screens = append(screens, fmt.Sprint(bank*spritesDown))
+			pages = append(pages, fmt.Sprint((kernelIndex+bank*0x400)>>8))
+			offset := third * kernelColourRows * 40
+			firstLow = append(firstLow, fmt.Sprint(offset&255))
+			firstHigh = append(firstHigh, fmt.Sprint(offset>>8))
+		}
+	}
+	emit("colourlow: .byte %s\ncolourhigh: .byte %s\nbankscreens: .byte %s", strings.Join(low, ", "), strings.Join(high, ", "), strings.Join(screens, ", "))
+	emit("indexpages: .byte %s\nfirstlow: .byte %s\nfirsthigh: .byte %s", strings.Join(pages, ", "), strings.Join(firstLow, ", "), strings.Join(firstHigh, ", "))
+}
+
+func patchStripesSource(emit func(string, ...any)) {
+	const firstOperand, betweenColumns = 4, 5
+	emit("patchstripes:\n ldx #%d\n@stripe:\n lda allstripelow,x\n sta to\n lda allstripehigh,x\n sta to+1\n ldy pointeroperands,x\n lda #8\n sta copytemp\n lda SEGMENT+10,x\n clc\n adc #3\n@column:\n sta (to),y\n pha\n tya\n clc\n adc #%d\n tay\n pla\n dec copytemp\n bne @column\n dex\n bpl @stripe\n rts", 2*spritesDown-1, betweenColumns)
+	var low, high []string
+	var operands []int
+	for bank := 0; bank < 2; bank++ {
+		for stripe := 0; stripe < spritesDown; stripe++ {
+			low = append(low, fmt.Sprintf("<stripe%d%d", bank, stripe))
+			high = append(high, fmt.Sprintf(">stripe%d%d", bank, stripe))
+			operands = append(operands, firstOperand+2*bank)
+		}
+	}
+	emit("allstripelow: .byte %s\nallstripehigh: .byte %s\npointeroperands: .byte %s", strings.Join(low, ", "), strings.Join(high, ", "), joinNumbers(operands))
 }
